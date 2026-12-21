@@ -13,35 +13,19 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 #
-# Copyright (C) 2024-2024 xqyjlj<xqyjlj@126.com>
-#
-# @author      xqyjlj
 # @file        chip.py
 #
-# Change Logs:
-# Date           Author       Notes
-# ------------   ----------   -----------------------------------------------
-# 2024-12-11     xqyjlj       initial version
-#
-
 
 from csp.project import Project
 
-
-SP28038 = {
-    "flash": {
-        "addr": 0x08000000,
-        "size": 0x0080000,
-    },
-    "ram": {
-        "addr": 0x20000000,
-        "size": 0x00020000,
-    },
-}
+from ..chipdata import device, irq
 
 infos = {
     "SP28038": {
-        **SP28038,
+        "flash": dict(device.MEMORY["flash"]),
+        "ram": dict(device.MEMORY["ram"]),
+        "dflash": dict(device.MEMORY["dflash"]),
+        "vector_table_size": device.VECTOR_TABLE_SIZE,
         "class": "SP28038",
         "line": "SP28038",
     }
@@ -50,3 +34,28 @@ infos = {
 
 def chip_info(project: Project) -> dict:
     return infos[project.targetChip]
+
+
+def chip_vector_table(project: Project) -> list:
+    """Handler symbol for every external vector (None for reserved slots)."""
+    return irq.vector_table()
+
+
+def chip_core_exceptions(project: Project) -> list:
+    return [name for name, _ in irq.CORE_EXCEPTIONS]
+
+
+def _size(value, default: int) -> int:
+    try:
+        value = int(value)
+    except (TypeError, ValueError):
+        return default
+    return default if value < 0 else value
+
+
+def chip_stack_size(project: Project) -> int:
+    return _size(project.gen.linker.stackSize, 0x400)
+
+
+def chip_heap_size(project: Project) -> int:
+    return _size(project.gen.linker.heapSize, 0x200)

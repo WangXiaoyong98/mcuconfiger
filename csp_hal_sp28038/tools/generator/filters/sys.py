@@ -1,171 +1,85 @@
 #!/usr/bin/env python3
 # -*- coding:utf-8 -*-
 
+# Licensed under the Apache License v. 2 (the "License")
+# You may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
 #
-# ------------------------------------------------------------------------------
-#  @author:            csplink coder
-#  @file:              sys.py
-#  @version:           0.0.6
-#  @time:              2025-11-14 15:40:50
+#     https://www.apache.org/licenses/LICENSE-2.0.html
 #
-# ------------------------------------------------------------------------------
-#  @attention
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
 #
-#  Copyright (C) 2025 csplink software.
-#  All rights reserved.
+# @file        sys.py
 #
-# ------------------------------------------------------------------------------
+# SYS: debug port and the SysTick time base (csp_get_tick / csp_delay_ms).
+# The debug pins themselves are claimed through the pin allocation (signals of
+# SYS.debug) and configured by csp_gpio_init().
 #
 
-from typing import Literal
+from __future__ import annotations
 
 from csp.project import Project
 
-# --< user code begin import, do not change this comment!
-# isort: off
-
-# isort: on
-# --> user code end import, do not change this comment!
-
-# ------------------------------------------------------------------------------
-# region autogen filters
-# fmt: off
-
-_sys_instance_t_return_type = Literal[
-    "sys_tick",
-    "tim1",
-    "tim2",
-    "tim3",
-    "tim4",
-    "tim5",
-    "tim6",
-    "tim7",
-    "tim8",
-]
+from .common import ConfigError, Function, Model, cfg, cfg_int, irq_enabled, irq_handler
+from .sysctl import clock_hz
 
 
-_sys_ctrl_debug_t_return_type = Literal[
-    "jtag_4_pins",
-    "jtag_5_pins",
-    "no_debug",
-    "serial_wire",
-    "trace_asynchronous_sw",
-    "trace_synchro_1bit_jtag",
-    "trace_synchro_1bit_sw",
-    "trace_synchro_2bits_jtag",
-    "trace_synchro_2bits_sw",
-    "trace_synchro_4bits_jtag",
-    "trace_synchro_4bits_sw",
-]
+def _model(project: Project, summary=None) -> Model:
+    m = Model()
+    debug = str(cfg(project, "SYS.debug"))
+    m.notes.append(f"debug interface: {debug}")
 
+    if str(cfg(project, "SYS.timebase")) == "systick":
+        freq = cfg_int(project, "SYS.tick_freq")
+        prio = cfg_int(project, "SYS.tick_priority")
+        core = clock_hz(project, "core")
+        if freq <= 0:
+            raise ConfigError("tick frequency must be positive")
+        reload = core / freq
+        if reload < 1 or reload > 0x1000000:
+            raise ConfigError(f"SysTick reload {reload:.0f} for {freq} Hz at {core:g} Hz is outside 1..2^24")
+        if not 0 <= prio <= 15:
+            raise ConfigError("SysTick priority must be 0..15")
+        m.defines += [f"#define CSP_TICK_FREQ_HZ ({freq}U)"]
+        m.declarations += ["extern volatile uint32_t csp_tick;"]
+        m.globals += ["volatile uint32_t csp_tick = 0U;"]
+        m.functions += [
+            Function("csp_get_tick", ["return csp_tick;"], "ticks since csp_sys_init()", returns="uint32_t",
+                     user_code=False),
+            Function(
+                "csp_delay_ms",
+                [
+                    "uint32_t start = csp_tick;",
+                    "uint32_t ticks = (uint32_t)(((uint64_t)ms * CSP_TICK_FREQ_HZ + 999U) / 1000U);",
+                    "",
+                    "while ((uint32_t)(csp_tick - start) < ticks)",
+                    "{",
+                    "}",
+                ],
+                "busy wait on the SysTick counter (interrupts must be enabled)",
+                signature="uint32_t ms",
+                user_code=False,
+            ),
+            Function("SysTick_Handler", ["csp_tick++;"], "SysTick exception: time base"),
+        ]
+        m.init += [
+            "(void)SysTick_Config(SystemCoreClock / CSP_TICK_FREQ_HZ);",
+            f"NVIC_SetPriority(SysTick_IRQn, {prio}U);",
+        ]
 
-_sys_ctrl_time_base_t_return_type = Literal[
-    "sys_tick",
-    "tmr1",
-    "tmr2",
-    "tmr3",
-    "tmr4",
-    "tmr5",
-    "tmr6",
-    "tmr7",
-    "tmr8",
-]
-
-
-def sys_instance_t(
-    project: Project,
-    instance: str = "SYS",
-    default: _sys_instance_t_return_type = "tim1",
-) -> _sys_instance_t_return_type:
-    return project.configs.get(f"{instance}.sys_instance_t", default)
-
-
-def sys_ctrl_debug_t(
-    project: Project,
-    instance: str = "SYS",
-    default: _sys_ctrl_debug_t_return_type = "no_debug",
-) -> _sys_ctrl_debug_t_return_type:
-    return project.configs.get(f"{instance}.sys_ctrl_debug_t", default)
-
-
-def sys_ctrl_wake_up0_t(
-    project: Project,
-    instance: str = "SYS",
-    default: bool = False,
-) -> bool:
-    return project.configs.get(f"{instance}.sys_ctrl_wake_up0_t", default)
-
-
-def sys_ctrl_time_base_t(
-    project: Project,
-    instance: str = "SYS",
-    default: _sys_ctrl_time_base_t_return_type = "sys_tick",
-) -> _sys_ctrl_time_base_t_return_type:
-    return project.configs.get(f"{instance}.sys_ctrl_time_base_t", default)
-
-
-# fmt: on
-# endregion
-# ------------------------------------------------------------------------------
-
-# --< user code begin code, do not change this comment!
-def sys_clocks(project: Project) -> list[str]:
-    rtn = set()
-
-    wake_up0 = sys_ctrl_wake_up0_t(project)
-    if wake_up0:
-        rtn.add("RCM_APB2_PERIPH_GPIOA")
-
-    debug = sys_ctrl_debug_t(project)
-    if debug == "serial_wire":
-        rtn.add("RCM_APB2_PERIPH_GPIOA")
-    elif debug in [
-        "jtag_4_pins",
-        "jtag_5_pins",
-        "trace_asynchronous_sw",
-    ]:
-        rtn.add("RCM_APB2_PERIPH_GPIOA")
-        rtn.add("RCM_APB2_PERIPH_GPIOB")
-    elif debug == "no_debug":
-        pass
-    else:
-        rtn.add("RCM_APB2_PERIPH_GPIOA")
-        rtn.add("RCM_APB2_PERIPH_GPIOB")
-        rtn.add("RCM_APB2_PERIPH_GPIOE")
-
-    return sorted(rtn)
-
-
-def sys_debug(project: Project) -> str:
-    rtn = "GPIO_NO_REMAP_SWJ"
-
-    debug = sys_ctrl_debug_t(project)
-
-    if debug in [
-        "serial_wire",
-        "trace_asynchronous_sw",
-        "trace_synchro_1bit_sw",
-        "trace_synchro_1bit_sw",
-        "trace_synchro_2bits_sw",
-        "trace_synchro_4bits_sw",
-    ]:
-        rtn = "GPIO_REMAP_SWJ_JTAGDISABLE"
-    elif debug in [
-        "jtag_4_pins",
-        "trace_synchro_1bit_jtag",
-        "trace_synchro_2bits_jtag",
-        "trace_synchro_4bits_jtag",
-    ]:
-        rtn = "GPIO_REMAP_SWJ_NOJTRST"
-    elif debug in [
-        "jtag_5_pins",
-    ]:
-        rtn = "GPIO_NO_REMAP_SWJ"
-    elif debug in [
-        "no_debug",
-    ]:
-        rtn = "GPIO_REMAP_SWJ_DISABLE"
-
-    return rtn
-
-# --> user code end code, do not change this comment!
+    if irq_enabled(project, "FLASH_ECCERR"):
+        # RM 4.5.2.31/32: FESR[DFDIF] (write 1 to clear), FECR[DFDIE]; full ECC only on mass production silicon
+        m.declarations += ["/* uncorrectable (double bit) flash ECC error (weak, override it) */",
+                           "void csp_flash_ecc_error_callback(void);"]
+        m.globals += ["__attribute__((weak)) void csp_flash_ecc_error_callback(void)", "{", "}"]
+        m.init += [
+            "SYSCTRL->FESR = SYSCTRL_FESR_DFDIF_MASK; /* clear a stale double bit fault flag */",
+            "SYSCTRL->FECR |= SYSCTRL_FECR_DFDIE_MASK; /* flash ECC interrupt (vector enabled in csp_nvic_init) */",
+        ]
+        irq_handler(m, "FLASH_ECCERR", ["SYSCTRL->FESR = SYSCTRL_FESR_DFDIF_MASK;", "csp_flash_ecc_error_callback();"],
+                    "uncorrectable flash ECC error")
+    return m

@@ -21,6 +21,7 @@
  # ------------   ----------   -----------------------------------------------
  # 2024-03-22     xqyjlj       initial version
  # 2025-10-10     xqyjlj       improve cmake configuration
+ # 2026-12-18     csplink      SP28038: Cortex-M4F flags, startup, linker script
  #
  #}
 {%- extends "csp-file-base.cmake.j2" %}
@@ -77,10 +78,15 @@ project({{ CSP.project.name }} VERSION 0.0.0 LANGUAGES ASM C)
 {%- endblock %}
 
 {%- block flags %}
-set(COMMON_FLAGS
-  -mcpu=cortex-m3
+set(MCU_FLAGS
+  -mcpu=cortex-m4
   -mthumb
-  -mthumb-interwork
+  -mfpu=fpv4-sp-d16
+  -mfloat-abi=hard
+)
+
+set(COMMON_FLAGS
+  ${MCU_FLAGS}
   -ffunction-sections
   -fdata-sections
   -fno-common
@@ -88,7 +94,7 @@ set(COMMON_FLAGS
   -Wall
 )
 
-set(LINKER_SCRIPT ${CMAKE_SOURCE_DIR}/{{ CSP.project.targetChip }}.lds)
+set(LINKER_SCRIPT ${CMAKE_SOURCE_DIR}/{{ CSP.project|builder_linker_script }})
 
 add_compile_definitions(
 {%- for define in CSP.project|builder_defines  %}
@@ -98,16 +104,16 @@ add_compile_definitions(
 
 if("${CMAKE_BUILD_TYPE}" STREQUAL "Release")
   message(STATUS "Build type: Release (maximum optimization for speed)")
-  set(OPTIMIZATION_FLAGS -Ofast)
+  set(OPTIMIZATION_FLAGS -O2)
 elseif("${CMAKE_BUILD_TYPE}" STREQUAL "RelWithDebInfo")
-  message(STATUS "Build type: RelWithDebInfo (maximum optimization for speed with debug info)")
-  set(OPTIMIZATION_FLAGS -Ofast -g)
+  message(STATUS "Build type: RelWithDebInfo (optimization for speed with debug info)")
+  set(OPTIMIZATION_FLAGS -O2 -g)
 elseif("${CMAKE_BUILD_TYPE}" STREQUAL "MinSizeRel")
   message(STATUS "Build type: MinSizeRel (maximum optimization for size)")
   set(OPTIMIZATION_FLAGS -Os)
 else()
   message(STATUS "Build type: Debug (minimal optimization with debug info)")
-  set(OPTIMIZATION_FLAGS -Og -g)
+  set(OPTIMIZATION_FLAGS -Og -g3)
 endif()
 {%- endblock %}
 
@@ -116,17 +122,26 @@ set(SOURCES
 {%- for file in CSP.project|builder_src_files %}
   {{ file }}
 {%- endfor %}
-{# #}
-{%- if CSP.project.gen.toolchains == "gcc-arm-none-eabi" %}
   startup_gcc.S
-{%- endif %}
 )
 {%- endblock %}
 
 {%- block includes %}
 set(INCLUDES
-{%- for dir in CSP.project|builder_inc_dirs %}
+{%- for dir in CSP.project|builder_inc_dirs if not dir.startswith("hal/") %}
     {{ dir }}
+{%- endfor %}
+)
+
+set(HAL_INCLUDES
+{%- for dir in CSP.project|builder_inc_dirs if dir.startswith("hal/") %}
+    {{ dir }}
+{%- endfor %}
+)
+
+set(HAL_SOURCES
+{%- for file in CSP.project|builder_src_files if file.startswith("hal/") %}
+  {{ file }}
 {%- endfor %}
 )
 {%- endblock %}
@@ -136,6 +151,17 @@ add_executable(${PROJECT_NAME}.elf ${SOURCES} ${LINKER_SCRIPT})
 
 target_include_directories(${PROJECT_NAME}.elf PRIVATE ${INCLUDES})
 
+# The vendor driver library is treated as third-party code: its headers are system headers
+# and its sources build without warnings, so that warnings of the project's own code stand out.
+# Configure with -DCSP_HAL_WARNINGS=ON to see the library's warnings as well.
+option(CSP_HAL_WARNINGS "Show compiler warnings of the vendor driver library" OFF)
+if(CSP_HAL_WARNINGS)
+  target_include_directories(${PROJECT_NAME}.elf PRIVATE ${HAL_INCLUDES})
+else()
+  target_include_directories(${PROJECT_NAME}.elf SYSTEM PRIVATE ${HAL_INCLUDES})
+  set_source_files_properties(${HAL_SOURCES} PROPERTIES COMPILE_OPTIONS -w)
+endif()
+
 target_compile_options(${PROJECT_NAME}.elf PRIVATE
   ${COMMON_FLAGS}
   ${OPTIMIZATION_FLAGS}
@@ -143,15 +169,18 @@ target_compile_options(${PROJECT_NAME}.elf PRIVATE
 )
 
 target_link_options(${PROJECT_NAME}.elf PRIVATE
-  ${COMMON_FLAGS}
+  ${MCU_FLAGS}
   -specs=nano.specs
   -specs=nosys.specs
   -Wl,--gc-sections
+  -Wl,--no-warn-rwx-segments
   -Wl,--print-memory-usage
   -Wl,-Map=${PROJECT_BINARY_DIR}/${PROJECT_NAME}.map
   -Wl,--cref
   -T${LINKER_SCRIPT}
 )
+
+target_link_libraries(${PROJECT_NAME}.elf PRIVATE m)
 
 set_target_properties(${PROJECT_NAME}.elf PROPERTIES LINK_DEPENDS ${LINKER_SCRIPT})
 {%- endblock %}

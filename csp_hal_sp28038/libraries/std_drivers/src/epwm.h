@@ -6268,7 +6268,8 @@ EPWM_enableDigitalCompareADCTrigger(uint32_t base,
     //
     ASSERT(EPWM_isBaseValid(base));
 
-    registerOffset = EPWM_O_DCACTL + (uint32_t)dcModule;
+    /* CSP fix: DCACTL/DCBCTL are 32-bit registers 4 bytes apart (TI: 16-bit words) */
+    registerOffset = EPWM_O_DCACTL + (uint32_t)dcModule * 4;
 
     //
     // Enable Digital Compare start of conversion generation
@@ -6304,7 +6305,8 @@ EPWM_disableDigitalCompareADCTrigger(uint32_t base,
     //
     ASSERT(EPWM_isBaseValid(base));
 
-    registerOffset = EPWM_O_DCACTL + (uint32_t)dcModule;
+    /* CSP fix: DCACTL/DCBCTL are 32-bit registers 4 bytes apart (TI: 16-bit words) */
+    registerOffset = EPWM_O_DCACTL + (uint32_t)dcModule * 4;
 
     //
     // Disable Digital Compare start of conversion generation
@@ -7616,6 +7618,10 @@ EPWM_enableOutput(uint32_t base)
 //*****************************************************************************
 extern void
 EPWM_configureSignal(uint32_t base, const EPWM_SignalParams *signalParams);
+
+/* CSP fix: EPWM_setEmulationMode() is defined in epwm.c but was not declared */
+extern void
+EPWM_setEmulationMode(uint32_t base, EPWM_EmulationMode emulationMode);
 
 //*****************************************************************************
 //

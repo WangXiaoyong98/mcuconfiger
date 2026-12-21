@@ -169,7 +169,7 @@ typedef struct {
 extern int Flash_EraseSector (unsigned long addr);
 extern int Flash_EraseChip (unsigned long addr);
 extern int Flash_ProgramPage (unsigned long addr, unsigned long sz, unsigned char *buf);
-Uint16 Flash_Verify(Uint16 *StartAddr, Uint16 *BufAddr, Uint32 Length, FLASH_ST *FVerifyStat);
+uint16_t Flash_Verify(uint16_t *StartAddr, uint16_t *BufAddr, uint32_t Length, FLASH_ST *FVerifyStat);
 
 #ifdef __cplusplus
 }

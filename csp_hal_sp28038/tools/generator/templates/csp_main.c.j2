@@ -10,65 +10,26 @@
  # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
  # See the License for the specific language governing permissions and
  # limitations under the License.
- #
- # Copyright (C) 2022-2024 xqyjlj<xqyjlj@126.com>
- #
- # @author      xqyjlj
- # @file        main.c.j2
- #
- # Change Logs:
- # Date           Author       Notes
- # ------------   ----------   -----------------------------------------------
- # 2024-03-22     xqyjlj       initial version
- #
  #}
 {%- extends "csp-file-base.main.c.j2" %}
 
-{%- macro init_func(name, modules) %}
-    {%- if name in modules %}
-    csp_{{ name|lower() }}_init();
-    {%- endif %}
-{%- endmacro %}
-
-{%- set modules = CSP.project.modules|sort %}
+{%- set modules = CSP.project|generated_modules %}
 
 {%- block includes %}
-#include <stdio.h>
-#include "driverlib.h"
-#include "device.h"
-#include "csp_board.h"
-#include "debug_console.h"
-#include "core_cm4.h"
-{%- for module in modules %}
-{%- endfor %}
+#include "csp_main.h"
 {%- endblock includes %}
 
-{%- block define %}
-#define DEMO_SCI          SCI1
-#define BOARD_DEBUG_UART_INSTANCE 0U
-#define DEMO_BAUD  115200
-{%- endblock define %}
-
 {%- block main_init_body %}
-    uint16_t wwdt_reset_count = 0;
-    wwdt_test_config_t test_config;
-    wwdt_config_t config;
+    /**< user code begin init.0, do not change this comment! */
+{{ CSP.user_code["init.0"] }}
+    /**> user code end init.0, do not change this comment! */
 
-    //
-    // Initialize device clock and peripherals
-    //
-    Device_init();
+    /* peripheral initialisation, in dependency order */
+{%- for module in modules %}
+    csp_{{ module.file }}_init();
+{%- endfor %}
 
-    Board_init();  
-    
-#if DBGCONSOLE_TYPE == DEBUGCONSOLE_REDIRECT_TO_TOOLCHAIN
-    UartStdOutInit(DEMO_SCI_CLK_FREQ, DEMO_BAUD);
-    
-#else
-    DbgConsole_Init(BOARD_DEBUG_UART_INSTANCE, DEMO_BAUD, kSerialPort_Uart, DEVICE_OSCSRC_FREQ);
-#endif
-
-	PRINTF("hello world... \r\n");
+    /**< user code begin init.1, do not change this comment! */
+{{ CSP.user_code["init.1"] }}
+    /**> user code end init.1, do not change this comment! */
 {%- endblock main_init_body %}
-
-

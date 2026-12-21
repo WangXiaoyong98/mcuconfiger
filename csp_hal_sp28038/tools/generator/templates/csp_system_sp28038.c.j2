@@ -1,85 +1,96 @@
-/*
-** 
-**     Revisions:
-**     - rev. 1.0 (2024-05-13)
-**         Initial version.
-** ###################################################################
-*/
-
-/*!
- * @file SYSTEM_SP28038.C
- * @version 1.0
- * @date 2024-05-13
- * @brief Device specific configuration file for SP28038 (header file)
- *
- * Provides a system configuration function and a global variable that contains
- * the system frequency. It configures the device and initializes the oscillator
- * (PLL) that is part of the microcontroller device.
- */
+{#
+ # Licensed under the Apache License v. 2 (the "License")
+ # You may not use this file except in compliance with the License.
+ # You may obtain a copy of the License at
+ #
+ #     https://www.apache.org/licenses/LICENSE-2.0.html
+ #
+ # Unless required by applicable law or agreed to in writing, software
+ # distributed under the License is distributed on an "AS IS" BASIS,
+ # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ # See the License for the specific language governing permissions and
+ # limitations under the License.
+ #
+ # @file        csp_system_sp28038.c.j2
+ #
+ # CMSIS system file: SystemInit() runs from the reset handler before .data/.bss
+ # are initialised, so it must not use global variables. The clock tree itself
+ # is configured later by csp_sysctl_init() (csp_main.c).
+ #}
 {%- extends "csp-file-base.c.j2" %}
+{%- set clocks = CSP.project|sysctl_clocks %}
 
 {%- block includes %}
-
 #include <stdint.h>
 #include "sp28038.h"
-{% endblock includes %}
+#include "system_sp28038.h"
+{%- endblock %}
 
 {%- block define %}
-
-#if !defined  (HSE_VALUE)
-# define HSE_VALUE (8000000U) /*!< Default value of the External oscillator in Hz. */
-#endif
-
-#if !defined  (HSI_VALUE)
-# define HSI_VALUE (8000000U) /*!< Default value of the Internal oscillator in Hz. */
-#endif
-{% endblock define %}
+#define CSP_IOSC8M_HZ  ({{ clocks.iosc8m|int }}U)  /*!< internal oscillator */
+#define CSP_IOSC30K_HZ ({{ clocks.iosc30k|int }}U)    /*!< internal low speed oscillator */
+#define CSP_XTAL_HZ    ({{ clocks.xtal|int }}U)  /*!< external oscillator (0 = not used) */
+{%- endblock %}
 
 {%- block variables %}
-
-uint32_t SystemCoreClock = DEFAULT_SYSTEM_CLOCK;
-{% endblock variables %}
+/* core clock after reset: IOSC8M / SYSDIV(/2); updated by SystemCoreClockUpdate() */
+uint32_t SystemCoreClock = {{ clocks.reset_core|int }}U;
+{%- endblock %}
 
 {%- block function_body %}
-
-void SystemInit (void) {
+void SystemInit(void)
+{
 #if ((__FPU_PRESENT == 1) && (__FPU_USED == 1))
-  SCB->CPACR |= ((3UL << 10*2) | (3UL << 11*2));    /* set CP10, CP11 Full Access */
-#endif /* ((__FPU_PRESENT == 1) && (__FPU_USED == 1)) */
-  FLASH->CCTL = 0;
-  /* Watchdog disable */
+    SCB->CPACR |= ((3UL << (10U * 2U)) | (3UL << (11U * 2U))); /* CP10, CP11 full access */
+#endif
+
+    FLASH->CCTL = 0U;
+
 #if (DISABLE_WWDT)
-  /* WWDT->UNLOCK: WWDTUNLOCK=0xC520 */
-  WWDT->UNLOCK = WWDT_UNLOCK_WWDTUNLOCK_SET(0xC520); /* Key 1 */
-  /* WWDT->UNLOCK: WWDTUNLOCK=0xD928 */
-  WWDT->UNLOCK = WWDT_UNLOCK_WWDTUNLOCK_SET(0xD928); /* Key 2 */
-  /* WWDT->STCTRLH: ?=0,DISTESTWWDT=0,BYTESEL=0,TESTSEL=0,TESTWWDT=0,?=0,?=1,WAITEN=1,STOPEN=1,DBGEN=0,ALLOWUPDATE=1,WINEN=0,IRQRSTEN=0,CLKSRC=1,WWDTEN=0 */
-  WWDT->STCTRLH = WWDT_STCTRLH_BYTESEL_SET(0x00) |
-                 WWDT_STCTRLH_WAITEN_MASK |
-                 WWDT_STCTRLH_STOPEN_MASK |
-                 WWDT_STCTRLH_ALLOWUPDATE_MASK |
-                 WWDT_STCTRLH_CLKSRC_MASK |
-                 0x0100U;
-#endif /* (DISABLE_WWDT) */
+    /* stop the watchdog that runs after reset; csp_wwdt_init() re-arms it when it is configured */
+    WWDT->UNLOCK = WWDT_UNLOCK_WWDTUNLOCK_SET(0xC520U);
+    WWDT->UNLOCK = WWDT_UNLOCK_WWDTUNLOCK_SET(0xD928U);
+    WWDT->STCTRLH = WWDT_STCTRLH_BYTESEL_SET(0x00U) | WWDT_STCTRLH_WAITEN_MASK | WWDT_STCTRLH_STOPEN_MASK |
+                    WWDT_STCTRLH_ALLOWUPDATE_MASK | WWDT_STCTRLH_CLKSRC_MASK | 0x0100U;
+#endif
 
-  SystemInitHook();
+    /**< user code begin SystemInit, do not change this comment! */
+{{ CSP.user_code["SystemInit"] }}
+    /**> user code end SystemInit, do not change this comment! */
 }
 
-/* ----------------------------------------------------------------------------
-   -- SystemCoreClockUpdate()
-   ---------------------------------------------------------------------------- */
+void SystemCoreClockUpdate(void)
+{
+    uint32_t clock;
+    uint32_t clksw = SYSCTRL->CLKSW;
 
-void SystemCoreClockUpdate (void) {
-  SystemCoreClock = CPU_XTAL_CLK_HZ;   //only for test
+    if ((clksw & SYSCTRL_CLKSW_SCGCLKSEL_MASK) != 0U)
+    {
+        clock = CSP_IOSC30K_HZ;
+    }
+    else
+    {
+        clock = ((clksw & SYSCTRL_CLKSW_CLKSRCSEL_MASK) != 0U) ? CSP_XTAL_HZ : CSP_IOSC8M_HZ;
+        clock /= (SYSCTRL->PREPLLDIV & 0x1FU) + 1U;
+        if ((clksw & SYSCTRL_CLKSW_PLLCLKSEL_MASK) != 0U)
+        {
+            uint32_t pllcfg = SYSCTRL->PLLCFG;
+            uint32_t imult = (pllcfg & SYSCTRL_PLLCFG_IMULT_MASK) >> SYSCTRL_PLLCFG_IMULT_SHIFT;
+            uint32_t refdiv = (pllcfg & SYSCTRL_PLLCFG_REFDIV_MASK) >> SYSCTRL_PLLCFG_REFDIV_SHIFT;
+            uint32_t odiv = (pllcfg & SYSCTRL_PLLCFG_ODIV_MASK) >> SYSCTRL_PLLCFG_ODIV_SHIFT;
+            if (refdiv == 0U)
+            {
+                refdiv = 1U;
+            }
+            clock = (uint32_t)(((uint64_t)clock * imult) / ((uint64_t)refdiv << odiv));
+        }
+    }
+
+    clock /= ((SYSCTRL->CLKDIV & SYSCTRL_CLKDIV_SYSDIV_MASK) >> SYSCTRL_CLKDIV_SYSDIV_SHIFT) + 1U;
+    SystemCoreClock = clock;
 }
 
-/* ----------------------------------------------------------------------------
-   -- SystemInitHook()
-   ---------------------------------------------------------------------------- */
-
-__attribute__ ((weak)) void SystemInitHook (void) {
-  /* Void implementation of the weak function. */
+__attribute__((weak)) void SystemInitHook(void)
+{
 }
-
-
-{% endblock function_body %}
+{%- endblock %}

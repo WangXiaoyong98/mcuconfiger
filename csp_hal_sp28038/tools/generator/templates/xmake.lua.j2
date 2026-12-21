@@ -21,6 +21,7 @@
  # ------------   ----------   -----------------------------------------------
  # 2024-03-22     xqyjlj       initial version
  # 2025-10-10     xqyjlj       improve xmake configuration
+ # 2026-12-18     csplink      SP28038: Cortex-M4F flags, fix project_configs block
  #
  #}
 {%- extends "csp-file-base.xmake.lua.j2" %}
@@ -30,13 +31,13 @@ add_rules("mode.debug", "mode.release")
 add_rules("plugin.compile_commands.autoupdate", {outputdir = ".vscode"})
 {%- endblock %}
 
-{%- block project_config %}
+{%- block project_configs %}
 set_project("{{ CSP.project.name }}")
 set_version("0.0.0")
 
 set_config("plat", "cross")
 set_config("arch", "arm")
-set_config("cpu", "cortex-m3")
+set_config("cpu", "cortex-m4")
 {%- endblock %}
 
 {%- block toolchains %}
@@ -59,29 +60,29 @@ toolchain_end()
 {%- endblock %}
 
 {%- block flags %}
-local common_flags = {
-    "-mcpu=cortex-m3",
+local mcu_flags = {
+    "-mcpu=cortex-m4",
     "-mthumb",
-    "-mthumb-interwork",
+    "-mfpu=fpv4-sp-d16",
+    "-mfloat-abi=hard"
+}
+local common_flags = table.join(mcu_flags, {
     "-ffunction-sections",
     "-fdata-sections",
     "-fno-common",
     "-fmessage-length=0",
     "-Wall"
-}
+})
 local cxx_flags = table.join(common_flags, {"-std=c++11"})
 local c_flags = table.join(common_flags, {"-std=gnu99"})
 local as_flags = table.join(common_flags, {"-x", "assembler-with-cpp"})
-local linker_script = path.join(os.projectdir(), "{{ CSP.project.targetChip }}.lds")
-local ld_flags = {
-    "-mcpu=cortex-m3",
-    "-mthumb",
-    "-mthumb-interwork",
+local linker_script = path.join(os.projectdir(), "{{ CSP.project|builder_linker_script }}")
+local ld_flags = table.join(mcu_flags, {
     "-specs=nano.specs",
     "-specs=nosys.specs",
-    "-Wl,--gc-sections,--print-memory-usage",
+    "-Wl,--gc-sections,--print-memory-usage,--no-warn-rwx-segments",
     "-T" .. linker_script
-}
+})
 local defines = {
 {%- for define in CSP.project|builder_defines %}
     "{{ define }}",
@@ -102,16 +103,14 @@ local defines = {
     add_asflags(as_flags, {force = true})
     add_ldflags(ld_flags, {force = true})
     add_defines(defines, {force = true})
+    add_links("m")
 {%- endblock %}
 
 {%- block target_files %}
 {%- for file in CSP.project|builder_src_files %}
     add_files("{{ file }}")
 {%- endfor %}
-{# #}
-{%- if CSP.project.gen.toolchains == "gcc-arm-none-eabi" %}
     add_files("startup_gcc.S")
-{%- endif %}
 {# #}
 {%- for dir in CSP.project|builder_inc_dirs %}
     add_includedirs("{{ dir }}", {public = true})

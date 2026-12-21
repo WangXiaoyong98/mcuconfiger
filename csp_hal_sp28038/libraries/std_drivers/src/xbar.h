@@ -550,7 +550,9 @@ XBAR_enableOutputMux(uint32_t base, XBAR_OutputNum output, uint32_t muxes)
     //
     //
 
-    HWREG(base + XBAR_O_OUTPUT1MUXENABLE + outputNum) |= muxes;
+    /* CSP fix: one 32-bit enable register per output; XBAR_OUTPUTn is 2*(n-1), so the byte offset is
+       2 * outputNum (the original added outputNum and hit unaligned addresses for OUTPUT2..8). */
+    HWREG(base + XBAR_O_OUTPUT1MUXENABLE + ((uint32_t)outputNum * 2U)) |= muxes;
 
     //;
 
@@ -596,7 +598,8 @@ XBAR_disableOutputMux(uint32_t base, XBAR_OutputNum output, uint32_t muxes)
     //
     //
 
-    HWREG(base + XBAR_O_OUTPUT1MUXENABLE + outputNum) &= ~(muxes);
+    /* CSP fix: byte offset 2 * outputNum, see XBAR_enableOutputMux() */
+    HWREG(base + XBAR_O_OUTPUT1MUXENABLE + ((uint32_t)outputNum * 2U)) &= ~(muxes);
 
     //;
 }
@@ -848,7 +851,8 @@ XBAR_disableEPWMMux(XBAR_TripNum trip, uint32_t muxes)
     //
     //
 
-    HWREG(XBAR_EPWM_EN_REG_BASE + (uint32_t)trip) &= ~(muxes);
+    /* CSP fix: byte offset 2 * trip like XBAR_enableEPWMMux() (the original used trip) */
+    HWREG(XBAR_EPWM_EN_REG_BASE + ((uint32_t)trip << 1)) &= ~(muxes);
 
     //;
 }
@@ -965,8 +969,9 @@ XBAR_lockInput(uint32_t base, XBAR_InputNum input)
     // lock the input in the INPUTSELECTLOCK register.
     //
     //
-    HWREG(base + XBAR_O_INPUTSELECTLOCK) =
-            1UL << (uint16_t)input;
+    /* CSP fix: INPUTSELECTLOCK is at byte offset 0x40 (RM 9.3.2.2); hw_inputxbar.h has the
+       16-bit word offset 0x1E. Lock bits are write-1-to-set, so OR in the new one. */
+    HWREG(base + 0x40U) |= 1UL << (uint16_t)input;
     //;
 }
 

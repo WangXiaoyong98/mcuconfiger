@@ -521,7 +521,9 @@ SysCtl_resetPeripheral(SysCtl_PeripheralSOFTPRES peripheral)
     //
     // Decode the peripheral variable.
     //
-    regIndex = ((uint16_t)peripheral & 0xF000000U)>>28U;
+    // SOFTRST1/SOFTRST2 are selected by bits 31..28 (the former 16-bit cast
+    // dropped them, so SOFTRST2 peripherals reset the SOFTRST1 bit instead).
+    regIndex = (uint16_t)((((uint32_t)peripheral & 0xF0000000U) >> 28U) * 4U);
     bitIndex = ((uint16_t)peripheral & 0x003FU);
 
     HWREG(SYSCTRL_BASE + SYSCTL_O_SOFTRST1 + regIndex) |= (1UL << bitIndex);
@@ -584,8 +586,15 @@ SysCtl_disablePeripheral(SysCtl_PeripheralPCLOCKCR peripheral)
     //
     // Decode the peripheral variable.
     //
-    regIndex = ((uint16_t)peripheral & 0x000F000U)>>12U;
+    regIndex = ((uint16_t)peripheral & 0x000F000U)>>10U;
     bitIndex = ((uint16_t)peripheral & 0x003FU);
+
+    //
+    // Same register decoding as SysCtl_enablePeripheral() (byte offset =
+    // group * 4; the previous ">> 12" addressed the wrong register).
+    //
+    if(regIndex == 0x3C)
+        regIndex = SYSCTL_O_TBCLKSYNC - SYSCTL_O_ISP1CGC1;
 
     //
     // Turn off the module clock.

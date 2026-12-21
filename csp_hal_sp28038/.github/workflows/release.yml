@@ -33,7 +33,7 @@ jobs:
     runs-on: ubuntu-latest
     if: startsWith(github.ref, 'refs/tags/')
     steps:
-      - name: ⬇️ checkout csp_hal_apm32f1
+      - name: ⬇️ checkout csp_hal_sp28038
         uses: actions/checkout@v5
         with:
           submodules: true
@@ -45,16 +45,16 @@ jobs:
         shell: bash
         run: |
           csp-server --version
-          sed -i 's/latest/${{ github.ref_name }}/g' ./csp_hal_apm32f1.csppdsc
+          sed -i 's/latest/${{ github.ref_name }}/g' ./csp_hal_sp28038.csppdsc
           csp-server make-pkg .
-          file csp_hal_apm32f1-${{ github.ref_name }}.csppack
+          file csp_hal_sp28038-${{ github.ref_name }}.csppack
 
       - name: ⬆️ create release
         uses: softprops/action-gh-release@v2
         with:
-          name: csp_hal_apm32f1 ${{ github.ref_name }}
+          name: csp_hal_sp28038 ${{ github.ref_name }}
           draft: true
           prerelease: true
           token: ${{ secrets.RELEASE_TOKEN }}
           files: |
-            csp_hal_apm32f1-${{ github.ref_name }}.csppack
+            csp_hal_sp28038-${{ github.ref_name }}.csppack

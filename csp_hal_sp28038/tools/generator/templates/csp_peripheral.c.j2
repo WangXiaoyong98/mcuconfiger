@@ -1,0 +1,87 @@
+{#
+ # Licensed under the Apache License v. 2 (the "License")
+ # You may not use this file except in compliance with the License.
+ # You may obtain a copy of the License at
+ #
+ #     https://www.apache.org/licenses/LICENSE-2.0.html
+ #
+ # Unless required by applicable law or agreed to in writing, software
+ # distributed under the License is distributed on an "AS IS" BASIS,
+ # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ # See the License for the specific language governing permissions and
+ # limitations under the License.
+ #
+ # Generic source of an SP28038 peripheral module. The content comes from
+ # filters/<file>.py::_model() (see filters/common.py).
+ #}
+{%- extends "csp-file-base.c.j2" %}
+
+{%- set info = CSP.module|peripheral_info %}
+{%- set model = CSP.project|peripheral_model(CSP.module, CSP.summary) %}
+
+{%- block includes %}
+#include "csp_main.h" /* every generated module (csp_sysctl.h, csp_gpio.h, ...) */
+{%- for error in model.errors %}
+#error {{ (info.name ~ ": " ~ error)|tojson }}
+{%- endfor %}
+{%- endblock %}
+
+{%- block define %}
+{%- for note in model.notes %}
+/* {{ note }} */
+{%- endfor %}
+{%- endblock %}
+
+{%- block variables %}
+{%- for line in model.globals %}
+{{ line }}
+{%- endfor %}
+{%- endblock %}
+
+{%- block functions_prototypes %}
+{%- for function in model.functions if function.static %}
+{{ function.prototype }};
+{%- endfor %}
+{%- endblock %}
+
+{%- block function_body %}
+{%- for function in model.functions %}
+{%- if function.brief %}
+/**
+ * @brief {{ function.brief }}
+ */
+{%- endif %}
+{{ function.prototype }}
+{
+{%- for line in function.body %}
+{%- if line %}
+    {{ line }}
+{%- else %}
+
+{%- endif %}
+{%- endfor %}
+
+{%- if function.user_code %}
+
+    /**< user code begin {{ function.name }}, do not change this comment! */
+{{ CSP.user_code[function.name] }}
+    /**> user code end {{ function.name }}, do not change this comment! */
+{%- endif %}
+}
+
+{% endfor %}
+void csp_{{ info.file }}_init(void)
+{
+{%- for line in model.init %}
+{%- if line %}
+    {{ line }}
+{%- else %}
+
+{%- endif %}
+{%- endfor %}
+
+    /**< user code begin csp_{{ info.file }}_init, do not change this comment! */
+{{ CSP.user_code["csp_" ~ info.file ~ "_init"] }}
+    /**> user code end csp_{{ info.file }}_init, do not change this comment! */
+}
+{%- endblock %}

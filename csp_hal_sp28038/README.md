@@ -2,49 +2,54 @@
     <a href="https://csplink.top">
         <img width="160" heigth="160" src="https://csplink.top/images/logo.svg" alt="logo" />
     </a>
-    <h1>CSP HAL APM32F1</h1>
-    <div>
-        <a href="https://github.com/csplink/csp_hal_apm32f1/actions?query=workflow/build_release.yml">
-            <img src="https://img.shields.io/github/actions/workflow/status/csplink/csp_hal_apm32f1/build_release.yml?style=flat&label=build_release" alt="github-ci" />
-        </a>
-        <a href="https://github.com/csplink/csp_hal_apm32f1/actions?query=workflow/mirror.yml">
-            <img src="https://img.shields.io/github/actions/workflow/status/csplink/csp_hal_apm32f1/mirror.yml?style=flat&label=mirror" alt="github-ci" />
-        </a>
-    </div>
-    <div>
-        <a href="https://github.com/csplink/csp_hal_apm32f1/releases">
-            <img src="https://img.shields.io/github/release/csplink/csp_hal_apm32f1.svg?style=flat" alt="releases" />
-        </a>
-        <a href="https://github.com/csplink/csp_hal_apm32f1/pulls">
-            <img src="https://img.shields.io/github/issues-pr/csplink/csp_hal_apm32f1.svg" alt="pulls" />
-        </a>
-        <a href="https://github.com/csplink/csp_hal_apm32f1/issues">
-            <img src="https://img.shields.io/github/issues/csplink/csp_hal_apm32f1.svg" alt="pulls" />
-        </a>
-    </div>
-    <div>
-        <a href="https://github.com/csplink/csp_hal_apm32f1/blob/master/LICENSE">
-            <img src="https://img.shields.io/github/license/csplink/csp_hal_apm32f1.svg?colorB=f48041&style=flat" alt="license" />
-        </a>
-        <a href="https://csplink.top">
-            <img src="https://img.shields.io/badge/wiki-document-blue?style=flat" alt="document" />
-        </a>
-        <a href="https://gitter.im/csplink/community">
-            <img src="https://badges.gitter.im/csplink/csp.svg" alt="gitter" />
-        </a>
-        <a href="https://jq.qq.com/?_wv=1027&k=CWt7TZln">
-            <img src="https://img.shields.io/badge/chat-on%20QQ-ff69b4.svg?style=flat" alt="qq" />
-        </a>
-        <a href="https://space.bilibili.com/24969427/">
-            <img src="https://img.shields.io/badge/video-bilibili-FB7299?style=flat" alt="bilibili" />
-        </a>
-    </div>
+    <h1>CSP HAL SP28038</h1>
     <b>CSP: Tools for flexible configuration of chips and boards.</b><br/>
-    <i>Chip Support Package for APM32F1 Series.</i><br/>
+    <i>Chip Support Package for the StarPower SP28038.</i><br/>
 </div>
 
 **English** | [中文](README-zh-cn.md)
 
 ## ✨ Features
 
-- 🎹 Cross-platform (windows, linux)
+The package lets CSP configure an SP28038 (Arm Cortex-M4F) and generate a
+ready-to-build project from the configuration:
+
+- ⏰ **Clock tree**: IOSC 8 MHz / XOSC (crystal or external clock) / PLL, system,
+  bus and flash dividers, CLKOUT, and the module clock muxes (SCI, WWDT, LPTIM,
+  PORTA/PORTB input filter). Frequencies are checked against the chip limits.
+  The generated `csp_sysctl.c` programs the PLL with lock time-out, flash wait
+  states and `SystemCoreClock`.
+- 📌 **Pinmux and GPIO**: pin mux values from the RM pin tables, direction, pull,
+  open drain, input qualification/filter, analog pins and user labels
+  (`#define <LABEL>_PIN`).
+- ⚙️ **System**: SWD debug pins, SysTick, flash ECC error interrupt, NVIC
+  priorities with generated interrupt handlers and weak user callbacks.
+- 🔌 **Peripherals**: SCI, SPI, I2C, MCAN (CAN 2.0A/B), ePWM, eCAP, eQEP, ADC,
+  CMP, PTIM, LPTIM, WWDT, EWM, CRC, DCC, PWR, DMA (16 channels + DMAMUX),
+  Input/Output/ePWM X-BAR and XINT1..5.
+- 🛑 **Checked configurations**: impossible settings (frequency out of range,
+  pin conflicts, missing NVIC vector, ...) are shown in the UI and become
+  `#error` lines in the generated code, so a wrong project never builds silently.
+- 🧩 **User code sections** are kept when the project is generated again.
+- 🛠️ **Build systems**: CMake and XMake (arm-none-eabi-gcc), MDK-Arm (Keil).
+- 📚 Vendor driver library (`libraries/std_drivers`, CMSIS device header,
+  startup and linker scripts). Bugs found in the vendor drivers are fixed in
+  place and marked with `/* CSP fix */`.
+
+## 📦 Installation
+
+- The CSP Windows installer ships this package and installs it on first start.
+- Otherwise open **Packages → Install from folder** in CSP and pick this folder,
+  or install a `.csppack` built with `csp-server make-pkg csp_hal_sp28038`.
+
+## 📂 Layout
+
+| Path                | Content                                                           |
+| ------------------- | ----------------------------------------------------------------- |
+| `documents/`        | SP28038 reference manual                                          |
+| `examples/led/`     | LED blink example project (`led.csp`, PLL 120 MHz)                |
+| `libraries/`        | CMSIS device header, vendor drivers, utilities                    |
+| `tools/generator/`  | code generator: [developer guide](tools/generator/README.md)      |
+
+The IP database shown in CSP is generated from the specs in
+`csp/tools/database/sp28038/` (`python csp/tools/database/build.py`).

@@ -16,6 +16,6 @@ description:
   en: Chip Support Package for SP28038 for CSP Software
   zh-cn: SP28038芯片支持包
 url:
-  en: https://github.com/csplink/csp_hal_apm32f1
-  zh-cn: https://github.com/csplink/csp_hal_apm32f1
+  en: https://github.com/WangXiaoyong98/mcuconfiger/tree/main/csp_hal_sp28038
+  zh-cn: https://github.com/WangXiaoyong98/mcuconfiger/tree/main/csp_hal_sp28038
 support: xqyjlj@126.com

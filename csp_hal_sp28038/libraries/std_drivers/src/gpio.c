@@ -130,7 +130,8 @@ GPIO_setInterruptPin(uint32_t pin, GPIO_ExternalIntNum extIntNum) // incomplete
 
     if(input != XBAR_INPUT1)
     {
-        XBAR_setInputPin(XBAR_BASE, input, (uint16_t)pin);
+        /* CSP fix: the XINT inputs are Input X-BAR inputs (INPUTXBAR_BASE); XBAR_BASE is the X-BAR flag block */
+        XBAR_setInputPin(INPUTXBAR_BASE, input, (uint16_t)pin);
     }
 }
 //*****************************************************************************
@@ -445,7 +446,7 @@ GPIO_QualificationMode
 GPIO_getQualificationMode(uint32_t pin)
 {
     volatile uint32_t *portBaseAddr;
-    uint32_t qualRes;
+    uint32_t qualRes = GPIO_QUAL_SYNC; /* CSP fix: filter widths without a mode returned garbage */
 
     //
     // Check the arguments.

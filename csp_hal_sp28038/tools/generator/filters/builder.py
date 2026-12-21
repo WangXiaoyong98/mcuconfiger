@@ -13,115 +13,71 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 #
-# Copyright (C) 2025-2025 xqyjlj<xqyjlj@126.com>
-#
-# @author      xqyjlj
 # @file        builder.py
 #
-# Change Logs:
-# Date           Author       Notes
-# ------------   ----------   -----------------------------------------------
-# 2024-12-15     xqyjlj       initial version
+# Source/include lists shared by the CMake, XMake and MDK generators.
 #
 
-import copy
-
 from csp.project import Project
+
+from ..chipdata import device
 from . import chip
+from .common import generated_modules
 
 inc_dirs = [
     "core/inc",
     "hal/libraries/cmsis/device",
     "hal/libraries/cmsis/inc",
+    "hal/libraries/std_drivers",
     "hal/libraries/std_drivers/inc",
+    "hal/libraries/std_drivers/src",
+    "hal/libraries/Utilities",
+    "hal/libraries/Utilities/retarget",
 ]
 
-src_files_group = {
-    "Core": [
-        "core/src/csp_gpio.c",
-        "core/src/csp_main.c",
-    ],
-    "device": [
-        "core/src/csp_board.c",
-    ],
-    "cmsis": [
-        "core/src/csp_system_sp28038.c",
-    ],
-    "startup": [
-        "startup_arm.s",
-    ],
-    "std_drivers": [
-        "hal/libraries/std_drivers/src/adc.c",
-        "hal/libraries/std_drivers/src/crc.c",
-        "hal/libraries/std_drivers/src/dcc.c",
-        "hal/libraries/std_drivers/src/dma.c",
-        "hal/libraries/std_drivers/src/dmamux.c",
-        "hal/libraries/std_drivers/src/ecap.c",
-        "hal/libraries/std_drivers/src/epwm.c",
-        "hal/libraries/std_drivers/src/eqep.c",
-        "hal/libraries/std_drivers/src/ewm.c",
-        "hal/libraries/std_drivers/src/gpio.c",
-        "hal/libraries/std_drivers/src/i2c.c",
-        "hal/libraries/std_drivers/src/lin.c",
-        "hal/libraries/std_drivers/src/lin_sci.c",
-        "hal/libraries/std_drivers/src/lptim.c",
-        "hal/libraries/std_drivers/src/mcan.c",
-        "hal/libraries/std_drivers/src/ptim.c",
-        "hal/libraries/std_drivers/src/rcm.c",
-        "hal/libraries/std_drivers/src/sci.c",
-        "hal/libraries/std_drivers/src/spi_dma.c",
-        "hal/libraries/std_drivers/src/spi.c",
-        "hal/libraries/std_drivers/src/sysctl.c",
-        "hal/libraries/std_drivers/src/wwdt.c",
-        "hal/libraries/std_drivers/src/xbar.c",
-        "hal/libraries/std_drivers/src/device.c",
-    ],
-    "utilities": [
-        "hal/libraries/Utilities/adapter_uart.c",
-        "hal/libraries/Utilities/assert.c",
-        "hal/libraries/Utilities/debug_console.c",
-        "hal/libraries/Utilities/retarget/retarget.c",
-        "hal/libraries/Utilities/retarget/uart_stdout.c",
-    ],
-}
 
-device_map = {
-    "SP28038": ["SP28038"],
-}
+def _drivers(project: Project) -> list[str]:
+    drivers = set(device.BASE_DRIVERS)
+    for module in generated_modules(project):
+        drivers.update(module.driver)
+    return sorted(drivers)
 
 
 def builder_defines(project: Project) -> list[str]:
-    cl = chip.chip_info(project)
-    li = [cl["class"], "SP28038"]
-    return li
+    info = chip.chip_info(project)
+    defines = {info["class"], "SP28038", "CPU_SP28038"}
+    return sorted(defines)
 
 
-def builder_inc_dirs(project: Project) -> list:
-    return inc_dirs
+def builder_inc_dirs(project: Project) -> list[str]:
+    return list(inc_dirs)
 
 
-def builder_src_files_group(project: Project) -> dict:
-    group = copy.deepcopy(src_files_group)
+def uses_gcc(project: Project) -> bool:
+    """GNU toolchain projects: linker script, startup_gcc.S and csp_syscalls.c."""
+    return project.gen.builder in ("CMake", "XMake") or project.gen.toolchains == "gcc-arm-none-eabi"
 
-    builder = project.gen.builder
-    toolchains = project.gen.toolchains
 
-    # Startup files are now in fixed startup group
-    # No need to dynamically add them to Core group
-
-    for key in group.keys():
-        group[key].sort()
-
+def builder_src_files_group(project: Project) -> dict[str, list[str]]:
+    core = ["core/src/csp_main.c"] + [f"core/src/csp_{m.file}.c" for m in generated_modules(project)]
+    if uses_gcc(project):
+        core.append("core/src/csp_syscalls.c")
+    group = {
+        "core": sorted(core),
+        "cmsis": ["core/src/csp_system_sp28038.c"],
+        "std_drivers": [f"hal/libraries/std_drivers/src/{name}" for name in _drivers(project)],
+    }
+    if project.gen.builder == "MDK-Arm":
+        group["startup"] = ["startup_arm.s"]
     return group
 
 
-def builder_src_files(project: Project) -> list:
-    files = []
-
+def builder_src_files(project: Project) -> list[str]:
+    files: set[str] = set()
     for _, value in builder_src_files_group(project).items():
-        files.extend(value)
+        files.update(value)
+    return sorted(files)
 
-    files = list(set(files))
-    files.sort()
 
-    return files
+def builder_linker_script(project: Project) -> str:
+    return f"{project.targetChip}.lds"

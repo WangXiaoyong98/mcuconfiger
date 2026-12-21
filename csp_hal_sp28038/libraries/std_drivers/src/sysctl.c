@@ -20,9 +20,14 @@
 //
 // Define to isolate inline assembly
 //
-void SysCtl_delay(unsigned int step) __attribute__((optnone))
+void SysCtl_delay(uint32_t count)
 {
-    while(step--);
+    /* volatile keeps the busy loop under every compiler (armcc, armclang, gcc, iar)
+       without relying on the armclang-only optnone attribute. */
+    volatile uint32_t step = count;
+    while (step--)
+    {
+    }
 }
 
 
@@ -216,6 +221,9 @@ SysCtl_setClock(uint32_t config)
         __NOP();
         __NOP();
         
+        /* CSP fix: the flash read cycle below needs FTFDIV also when CLKDIV is kept as is */
+        ftfdiv = (SYSCTRL->CLKDIV & SYSCTRL_CLKDIV_FTFDIV_MASK) >> SYSCTRL_CLKDIV_FTFDIV_SHIFT;
+
         //MPW CLKDIV default SYSCLK divide 2, BUSCLK divide 2, FTFCLK divide 3.
         //BUS clock should less than 80MHz
         //freq*2 is pll output clock

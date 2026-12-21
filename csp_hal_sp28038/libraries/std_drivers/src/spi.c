@@ -1084,6 +1084,18 @@ void SPI_MasterHandleInterrupt(SPI_Type *base, spi_master_handle_t *handle)
 
             --handle->remainingReceiveByteCount;
 
+            /* CSP fix: frames above 8 bits carry two bytes (SPI_MasterFillUpTxFifo sends two
+               bytes per frame); counting one byte per frame never completed the transfer. */
+            if ((handle->bitsPerFrame > 8U) && (handle->remainingReceiveByteCount != 0U))
+            {
+                if (handle->rxData)
+                {
+                    *handle->rxData = (uint8_t)(wordReceived >> 8U);
+                    ++handle->rxData;
+                }
+                --handle->remainingReceiveByteCount;
+            }
+
             if (handle->remainingReceiveByteCount == 0)
             {
                 break;
@@ -1389,13 +1401,18 @@ static void SPI_CommonIRQHandler(SPI_Type *base, void *param)
 }
 
 
-#if 0
+/* CSP fix: SPI1/SPI2 handlers were compiled out (#if 0), so the transactional API
+   of these instances ended in the startup Default_Handler. The CSP generator treats
+   SPI1..SPI4_IRQHandler as driver owned (chipdata/irq.py DRIVER_OWNED_IRQS). */
+#if defined(SPI1)
 void SPI1_IRQHandler(void)
 {
     //assert(g_spiHandle[0]);
     SPI_CommonIRQHandler(SPI1, g_spiHandle[0]);
 }
+#endif
 
+#if defined(SPI2)
 void SPI2_IRQHandler(void)
 {
     //assert(g_spiHandle[1]);

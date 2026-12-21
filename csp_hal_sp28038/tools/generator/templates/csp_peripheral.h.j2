@@ -1,0 +1,57 @@
+{#
+ # Licensed under the Apache License v. 2 (the "License")
+ # You may not use this file except in compliance with the License.
+ # You may obtain a copy of the License at
+ #
+ #     https://www.apache.org/licenses/LICENSE-2.0.html
+ #
+ # Unless required by applicable law or agreed to in writing, software
+ # distributed under the License is distributed on an "AS IS" BASIS,
+ # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ # See the License for the specific language governing permissions and
+ # limitations under the License.
+ #
+ # Generic header of an SP28038 peripheral module. The content comes from
+ # filters/<file>.py::_model() (see filters/common.py).
+ #}
+{%- extends "csp-file-base.h.j2" %}
+
+{%- set info = CSP.module|peripheral_info %}
+{%- set model = CSP.project|peripheral_model(CSP.module, CSP.summary) %}
+
+{%- block includes %}
+#include <stdbool.h>
+#include <stdint.h>
+#include "driverlib.h"
+{%- for include in model.includes %}
+#include "{{ include }}"
+{%- endfor %}
+{%- endblock %}
+
+{%- block define %}
+{%- for line in model.defines %}
+{{ line }}
+{%- endfor %}
+{%- endblock %}
+
+{%- block extern %}
+{%- for line in model.declarations %}
+{{ line }}
+{%- endfor %}
+{%- endblock %}
+
+{%- block functions_prototypes %}
+/**
+ * @brief initialise every configured {{ info.name }} instance.
+ */
+void csp_{{ info.file }}_init(void);
+{%- for function in model.functions if not function.static %}
+{%- if function.brief %}
+
+/**
+ * @brief {{ function.brief }}
+ */
+{%- endif %}
+{{ function.prototype }};
+{%- endfor %}
+{%- endblock %}

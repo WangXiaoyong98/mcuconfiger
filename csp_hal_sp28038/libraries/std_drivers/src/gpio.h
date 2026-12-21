@@ -370,7 +370,8 @@ GPIO_getInterruptCounter(GPIO_ExternalIntNum extIntNum)
     // Read the counter value from the appropriate register.
     //
 
-    return((HWREG(XINT_BASE + 0x10 + (uint16_t)(extIntNum*4))));
+    /* CSP fix: XINT1CTR..XINT3CTR are at 0x14/0x18/0x1C (0x10 is XINT5CR) */
+    return((uint16_t)HWREG(XINT_BASE + XINT_O_1CTR + ((uint32_t)extIntNum * 4U)));
 
 }
 

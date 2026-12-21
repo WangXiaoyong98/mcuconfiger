@@ -20,6 +20,7 @@
  # Date           Author       Notes
  # ------------   ----------   -----------------------------------------------
  # 2024-12-11     xqyjlj       initial version
+ # 2026-12-18     csplink      SP28038 memory map (flash 0x08000000, SRAM 0x20000000)
  #}
 /**
  * *****************************************************************************
@@ -46,107 +47,64 @@
 /*!< entry point */
 ENTRY(Reset_Handler)
 
-HEAP_SIZE  = DEFINED(__heap_size__)  ? __heap_size__  : 0x0400;
-STACK_SIZE = DEFINED(__stack_size__) ? __stack_size__ : 0x0400;
-M_VECTOR_RAM_SIZE = DEFINED(__ram_vector_table__) ? 0x0400 : 0x0;
+/**< user code begin 0, do not change this comment! */
+{{ CSP.user_code["0"] }}
+/**> user code end 0, do not change this comment! */
+
+HEAP_SIZE  = DEFINED(__heap_size__)  ? __heap_size__  : {{ "0x%04X"|format(CSP.project|chip_heap_size) }};
+STACK_SIZE = DEFINED(__stack_size__) ? __stack_size__ : {{ "0x%04X"|format(CSP.project|chip_stack_size) }};
 
 MEMORY
 {
-  m_interrupts          (RX)  : ORIGIN = 0x00000000, LENGTH = 0x00000400
-  m_flash_config        (RX)  : ORIGIN = 0x00000400, LENGTH = 0x00000010
-  m_text                (RX)  : ORIGIN = 0x00000410, LENGTH = 0x001FFBF0
-  m_data                (RW)  : ORIGIN = 0x1FFF0000, LENGTH = 0x00010000
-  m_data_2              (RW)  : ORIGIN = 0x20000000, LENGTH = 0x00030000
+  FLASH  (RX)  : ORIGIN = {{ "0x%08X"|format(info.flash.addr) }}, LENGTH = {{ "0x%08X"|format(info.flash.size) }}  /* program flash */
+  DFLASH (R)   : ORIGIN = {{ "0x%08X"|format(info.dflash.addr) }}, LENGTH = {{ "0x%08X"|format(info.dflash.size) }}  /* data flash */
+  RAM    (RWX) : ORIGIN = {{ "0x%08X"|format(info.ram.addr) }}, LENGTH = {{ "0x%08X"|format(info.ram.size) }}  /* SRAM */
 }
 
-/* Define output sections */
 SECTIONS
 {
-  /* The startup code goes first into internal flash */
-  .interrupts :
+  /* vector table first, at the reset address */
+  .isr_vector :
   {
+    . = ALIGN(4);
     __VECTOR_TABLE = .;
+    KEEP(*(.isr_vector))
     . = ALIGN(4);
-    KEEP(*(.isr_vector))     /* Startup code */
-    . = ALIGN(4);
-  } > m_interrupts
+  } > FLASH
 
-  .flash_config :
-  {
-    . = ALIGN(4);
-    KEEP(*(.FlashConfig))    /* Flash Configuration Field (FCF) */
-    . = ALIGN(4);
-  } > m_flash_config
-
-  /* The program code and other data goes into internal flash */
   .text :
   {
     . = ALIGN(4);
-    *(.text)                 /* .text sections (code) */
-    *(.text*)                /* .text* sections (code) */
-    *(.rodata)               /* .rodata sections (constants, strings, etc.) */
-    *(.rodata*)              /* .rodata* sections (constants, strings, etc.) */
-    *(.glue_7)               /* glue arm to thumb code */
-    *(.glue_7t)              /* glue thumb to arm code */
+    *(.text)
+    *(.text*)
+    *(.rodata)
+    *(.rodata*)
+    *(.glue_7)
+    *(.glue_7t)
     *(.eh_frame)
     KEEP (*(.init))
     KEEP (*(.fini))
     . = ALIGN(4);
-  } > m_text
+  } > FLASH
 
   .ARM.extab :
   {
     *(.ARM.extab* .gnu.linkonce.armextab.*)
-  } > m_text
+  } > FLASH
 
   .ARM :
   {
     __exidx_start = .;
     *(.ARM.exidx*)
     __exidx_end = .;
-  } > m_text
-
- .ctors :
-  {
-    __CTOR_LIST__ = .;
-    /* gcc uses crtbegin.o to find the start of
-       the constructors, so we make sure it is
-       first.  Because this is a wildcard, it
-       doesn't matter if the user does not
-       actually link against crtbegin.o; the
-       linker won't look for a file to match a
-       wildcard.  The wildcard also means that it
-       doesn't matter which directory crtbegin.o
-       is in.  */
-    KEEP (*crtbegin.o(.ctors))
-    KEEP (*crtbegin?.o(.ctors))
-    /* We don't want to include the .ctor section from
-       from the crtend.o file until after the sorted ctors.
-       The .ctor section from the crtend file contains the
-       end of ctors marker and it must be last */
-    KEEP (*(EXCLUDE_FILE(*crtend?.o *crtend.o) .ctors))
-    KEEP (*(SORT(.ctors.*)))
-    KEEP (*(.ctors))
-    __CTOR_END__ = .;
-  } > m_text
-
-  .dtors :
-  {
-    __DTOR_LIST__ = .;
-    KEEP (*crtbegin.o(.dtors))
-    KEEP (*crtbegin?.o(.dtors))
-    KEEP (*(EXCLUDE_FILE(*crtend?.o *crtend.o) .dtors))
-    KEEP (*(SORT(.dtors.*)))
-    KEEP (*(.dtors))
-    __DTOR_END__ = .;
-  } > m_text
+  } > FLASH
 
   .preinit_array :
   {
     PROVIDE_HIDDEN (__preinit_array_start = .);
     KEEP (*(.preinit_array*))
     PROVIDE_HIDDEN (__preinit_array_end = .);
-  } > m_text
+  } > FLASH
 
   .init_array :
   {
@@ -154,7 +112,7 @@ SECTIONS
     KEEP (*(SORT(.init_array.*)))
     KEEP (*(.init_array*))
     PROVIDE_HIDDEN (__init_array_end = .);
-  } > m_text
+  } > FLASH
 
   .fini_array :
   {
@@ -162,57 +120,41 @@ SECTIONS
     KEEP (*(SORT(.fini_array.*)))
     KEEP (*(.fini_array*))
     PROVIDE_HIDDEN (__fini_array_end = .);
-  } > m_text
+  } > FLASH
 
-  __etext = .;    /* define a global symbol at end of code */
-  __DATA_ROM = .; /* Symbol is used by startup for data initialization */
+  . = ALIGN(4);
+  __etext = .;    /* load address of .data, used by the startup code */
 
-  .interrupts_ram :
+  /* functions placed in .ramfunc run from SRAM (copied together with .data) */
+  .data : AT(__etext)
   {
     . = ALIGN(4);
-    __VECTOR_RAM__ = .;
-    __interrupts_ram_start__ = .; /* Create a global symbol at data start */
-    *(.m_interrupts_ram)     /* This is a user defined section */
-    . += M_VECTOR_RAM_SIZE;
+    __data_start__ = .;
+    *(.data)
+    *(.data*)
     . = ALIGN(4);
-    __interrupts_ram_end__ = .; /* Define a global symbol at data end */
-  } > m_data_2
-
-  __VECTOR_RAM = DEFINED(__ram_vector_table__) ? __VECTOR_RAM__ : ORIGIN(m_interrupts);
-  __RAM_VECTOR_TABLE_SIZE_BYTES = DEFINED(__ram_vector_table__) ? (__interrupts_ram_end__ - __interrupts_ram_start__) : 0x0;
-
-  .data : AT(__DATA_ROM)
-  {
-    . = ALIGN(4);
-    __DATA_RAM = .;
-    __data_start__ = .;      /* create a global symbol at data start */
-    *(.data)                 /* .data sections */
-    *(.data*)                /* .data* sections */
+    *(.ramfunc)
+    *(.ramfunc*)
     KEEP(*(.jcr*))
     . = ALIGN(4);
-    __data_end__ = .;        /* define a global symbol at data end */
-  } > m_data_2
+    __data_end__ = .;
+  } > RAM
 
-  __DATA_END = __DATA_ROM + (__data_end__ - __data_start__);
-  text_end = ORIGIN(m_text) + LENGTH(m_text);
-  ASSERT(__DATA_END <= text_end, "region m_text overflowed with text and data")
+  __DATA_END = __etext + (__data_end__ - __data_start__);
+  ASSERT(__DATA_END <= ORIGIN(FLASH) + LENGTH(FLASH), "region FLASH overflowed with text and data")
 
-  /* Uninitialized data section */
-  .bss :
+  .bss (NOLOAD) :
   {
-    /* This is used by the startup in order to initialize the .bss section */
     . = ALIGN(4);
-    __START_BSS = .;
     __bss_start__ = .;
     *(.bss)
     *(.bss*)
     *(COMMON)
     . = ALIGN(4);
     __bss_end__ = .;
-    __END_BSS = .;
-  } > m_data_2
+  } > RAM
 
-  .heap :
+  .heap (NOLOAD) :
   {
     . = ALIGN(8);
     __end__ = .;
@@ -220,21 +162,32 @@ SECTIONS
     __HeapBase = .;
     . += HEAP_SIZE;
     __HeapLimit = .;
-  } > m_data_2
+  } > RAM
 
-  .stack :
+  .stack (NOLOAD) :
   {
     . = ALIGN(8);
     . += STACK_SIZE;
-  } > m_data_2
+  } > RAM
 
-  /* Initializes stack on the end of block */
-  __StackTop   = ORIGIN(m_data_2) + LENGTH(m_data_2);
+  /* data flash: objects with __attribute__((section(".dflash"))) (not loaded by the startup) */
+  .dflash (NOLOAD) :
+  {
+    . = ALIGN(4);
+    *(.dflash)
+    *(.dflash*)
+  } > DFLASH
+
+  /* the stack grows down from the end of SRAM */
+  __StackTop   = ORIGIN(RAM) + LENGTH(RAM);
   __StackLimit = __StackTop - STACK_SIZE;
   PROVIDE(__stack = __StackTop);
 
+/**< user code begin 1, do not change this comment! */
+{{ CSP.user_code["1"] }}
+/**> user code end 1, do not change this comment! */
+
   .ARM.attributes 0 : { *(.ARM.attributes) }
 
-  ASSERT(__StackLimit >= __HeapLimit, "region m_data_2 overflowed with stack and heap")
+  ASSERT(__StackLimit >= __HeapLimit, "region RAM overflowed with stack and heap")
 }
-

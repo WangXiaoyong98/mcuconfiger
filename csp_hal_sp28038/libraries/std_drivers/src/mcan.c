@@ -45,7 +45,7 @@
 
 /* Define maximum MCAN  bit rate supported by MCAN. */
 #define MAX_MCAN_BITRATE   (1000000U) 
-#define MIN_MCAN_BITRATE   (30000U) 
+#define MIN_MCAN_BITRATE   (10000U) /* CSP fix: was 30000; BRP 1..64 x 8..25 TQ reaches the CiA 301 rates 10/20 kbit/s */
 
 
 
@@ -146,19 +146,19 @@ static void MCAN_SetBitRate(MCAN_Type *base,
     /* Assertion: Desired bit rate is too low. */
     assert(MIN_MCAN_BITRATE <= bitRate_Bps);
     
-    if ((MAX_TQ_NUM < quantum)&&(MIN_TQ_NUM > quantum))
+    if ((MAX_TQ_NUM < quantum)||(MIN_TQ_NUM > quantum)) /* CSP fix: was &&, which never rejects */
     {
         /* No valid timing configuration. */
         return;
     }
 
-    if ((timingConfig.tseg1+1) >= MAX_TSEG1)
+    if ((timingConfig.tseg1+1) > MAX_TSEG1) /* CSP fix: was >=, which rejected the valid TSEG1 = 16 TQ */
     {
         /* No valid timing configuration. */
         return;
     }
 
-    if ((timingConfig.tseg2+1) >= MAX_TSEG2)
+    if ((timingConfig.tseg2+1) > MAX_TSEG2) /* CSP fix: was >=, which rejected the valid TSEG2 = 8 TQ */
     {
         /* No valid timing configuration. */
         return;
@@ -407,7 +407,8 @@ bool MCAN_CalculateImprovedTimingValues(uint32_t fxtal1,
 
 
     double min_error = 1e9;
-    double best_sample_point = 0.75;  // 初始采样点目标为75%
+    /* CSP fix: unused variable best_sample_point removed (its -Wall warning quoted a non-ASCII comment,
+       which the cp1252 console of the build test cannot decode) */
     optimal->brp = -1;
 
     // Calculate the total number of all possible TQs (Bosch standard: 8-25)

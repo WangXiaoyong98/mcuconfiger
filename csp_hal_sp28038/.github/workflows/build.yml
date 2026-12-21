@@ -37,7 +37,7 @@ jobs:
           - target: examples/led
             file: led.csp
     steps:
-      - name: ⬇️ checkout csp_hal_apm32f1
+      - name: ⬇️ checkout csp_hal_sp28038
         uses: actions/checkout@v5
         with:
           submodules: true

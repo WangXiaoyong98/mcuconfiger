@@ -146,6 +146,10 @@ XBAR_getInputFlagStatus(XBAR_InputFlag inputFlag)
             break;
     }
 
+    /* CSP fix: hw_xbar.h holds 16-bit word offsets (FLG2 = 0x2, ...); the flag registers are 32 bit
+       (XBARFLAG2 at XBAR_BASE + 0x4, RM table 9-5). */
+    offset *= 2U;
+
     //
     // Get the status of the X-BAR input latch.
     //
@@ -193,6 +197,9 @@ XBAR_clearInputFlag(XBAR_InputFlag inputFlag)
             offset = 0U;
             break;
     }
+
+    /* CSP fix: byte offset = 2 * hw_xbar.h word offset (XBARCLR1 at XBAR_BASE + 0x10, RM table 9-5) */
+    offset *= 2U;
 
     //
     // Set the bit that clears the X-BAR input latch.

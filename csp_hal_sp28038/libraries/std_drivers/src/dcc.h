@@ -782,11 +782,10 @@ DCC_setCounterSeeds(uint32_t base, uint32_t counter0, uint32_t validCounter0,
     //
     // Set Counter 0 Seed
     //
-    HWREG(base + DCC_O_CNTSEED0) = counter0 & DCC_REG_WORD_MASK;
-    HWREG(base + DCC_O_CNTSEED0 + 2U) = (HWREG(base + DCC_O_CNTSEED0 + 2U) &
-                                          DCC_SEED_REG_MASK) |
-                                         ((uint32_t)(counter0 &
-                                          DCC_SEED_CNT_MASK) >> 16U);
+    /* CSP fix: CNTSEED0/1 are 32-bit registers with a 20-bit seed field here (sp28038.h
+       DCC_CNTSEEDx_COUNTSEEDx_MASK). The C2000 code wrote bits 19:16 through a misaligned
+       32-bit access at offset + 2 and truncated the seed to 16 bits. */
+    HWREG(base + DCC_O_CNTSEED0) = counter0 & DCC_CNTSEED0_COUNTSEED0_M;
 
     //
     // Set Valid Duration Counter 0 Seed
@@ -796,11 +795,7 @@ DCC_setCounterSeeds(uint32_t base, uint32_t counter0, uint32_t validCounter0,
     //
     // Set Counter 1 Seed
     //
-    HWREG(base + DCC_O_CNTSEED1) = counter1 & DCC_REG_WORD_MASK;
-    HWREG(base + DCC_O_CNTSEED1 + 2U) = (HWREG(base + DCC_O_CNTSEED1 + 2U) &
-                                          DCC_SEED_REG_MASK) |
-                                         ((uint32_t)(counter1 &
-                                          DCC_SEED_CNT_MASK) >> 16U);
+    HWREG(base + DCC_O_CNTSEED1) = counter1 & DCC_CNTSEED1_COUNTSEED1_M; /* CSP fix: see above */
 
    // EDIS;
 }

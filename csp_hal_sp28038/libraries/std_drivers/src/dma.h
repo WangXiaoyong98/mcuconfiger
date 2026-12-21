@@ -167,6 +167,9 @@ void DMA_SetChannelLink(DMA_Type *base, uint32_t channel, uint8_t type, uint32_t
 
 void DMA_SetModulo(DMA_Type *base, uint32_t channel, uint8_t srcModulo, uint8_t destModulo);
 
+/* CSP fix: defined in dma.c but missing from the header (implicit declaration otherwise) */
+void DMA_SetBandWidth(DMA_Type *base, uint32_t channel, uint8_t bandWidth);
+
 void DMA_EnableChannelInterrupts(DMA_Type *base, uint32_t channel, uint32_t mask);
 
 void DMA_DisableChannelInterrupts(DMA_Type *base, uint32_t channel, uint32_t mask);

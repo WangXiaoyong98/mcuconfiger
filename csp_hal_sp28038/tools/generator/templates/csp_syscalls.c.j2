@@ -1,0 +1,158 @@
+{#
+ # Licensed under the Apache License v. 2 (the "License")
+ # You may not use this file except in compliance with the License.
+ # You may obtain a copy of the License at
+ #
+ #     https://www.apache.org/licenses/LICENSE-2.0.html
+ #
+ # Unless required by applicable law or agreed to in writing, software
+ # distributed under the License is distributed on an "AS IS" BASIS,
+ # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ # See the License for the specific language governing permissions and
+ # limitations under the License.
+ #
+ # @file        csp_syscalls.c.j2
+ #
+ # GCC projects only. Without these definitions the linker takes the nosys stubs of the C
+ # library (warning "_close is not implemented and will always fail" for each of them):
+ # crt0's exit() reaches stdio, and the vendor drivers' assert() prints through fiprintf.
+ # Every function is weak, so a project can retarget printf by defining its own _write.
+ #}
+{%- extends "csp-file-base.c.j2" %}
+
+{%- block includes %}
+#include <errno.h>
+#include <stddef.h>
+#include <stdint.h>
+#include <sys/stat.h>
+#include "sp28038.h"
+{%- endblock %}
+
+{%- block functions_prototypes %}
+int _close(int file);
+int _fstat(int file, struct stat *st);
+int _getpid(void);
+int _isatty(int file);
+int _kill(int pid, int sig);
+int _lseek(int file, int offset, int whence);
+int _read(int file, char *ptr, int len);
+int _write(int file, char *ptr, int len);
+void _exit(int status);
+void *_sbrk(ptrdiff_t increment);
+void __assert_func(const char *file, int line, const char *func, const char *expr);
+{%- endblock %}
+
+{%- block function_body %}
+/* heap between the end of .bss and the stack, see the .heap section of the linker script */
+extern uint8_t __HeapBase[];
+extern uint8_t __HeapLimit[];
+
+/**
+ * @brief assert() failed. The vendor drivers check their arguments with assert(); stop here so a
+ *        debugger shows the failed check (file, line, expr). Release builds define NDEBUG, which
+ *        removes the checks.
+ */
+__attribute__((weak, noreturn)) void __assert_func(const char *file, int line, const char *func, const char *expr)
+{
+    (void)file;
+    (void)line;
+    (void)func;
+    (void)expr;
+    __disable_irq();
+    for (;;)
+    {
+    }
+}
+
+/**
+ * @brief output of printf/puts: discarded. Retargeting stdio to a SCI in the configuration
+ *        generates a _write in csp_sci.c that replaces this one; so does a _write of your own.
+ */
+__attribute__((weak)) int _write(int file, char *ptr, int len)
+{
+    (void)file;
+    (void)ptr;
+    return len;
+}
+
+/**
+ * @brief input of scanf/getchar: always end of file.
+ */
+__attribute__((weak)) int _read(int file, char *ptr, int len)
+{
+    (void)file;
+    (void)ptr;
+    (void)len;
+    return 0;
+}
+
+__attribute__((weak)) int _close(int file)
+{
+    (void)file;
+    return -1;
+}
+
+__attribute__((weak)) int _fstat(int file, struct stat *st)
+{
+    (void)file;
+    st->st_mode = S_IFCHR;
+    return 0;
+}
+
+__attribute__((weak)) int _isatty(int file)
+{
+    (void)file;
+    return 1;
+}
+
+__attribute__((weak)) int _lseek(int file, int offset, int whence)
+{
+    (void)file;
+    (void)offset;
+    (void)whence;
+    return 0;
+}
+
+__attribute__((weak)) int _getpid(void)
+{
+    return 1;
+}
+
+__attribute__((weak)) int _kill(int pid, int sig)
+{
+    (void)pid;
+    (void)sig;
+    errno = EINVAL;
+    return -1;
+}
+
+/**
+ * @brief exit() / abort(): there is nothing to return to.
+ */
+__attribute__((weak, noreturn)) void _exit(int status)
+{
+    (void)status;
+    __disable_irq();
+    for (;;)
+    {
+    }
+}
+
+/**
+ * @brief malloc() memory, limited to the heap of the linker script (heap size in the project's
+ *        linker settings) instead of growing into the stack.
+ */
+__attribute__((weak)) void *_sbrk(ptrdiff_t increment)
+{
+    static uint8_t *heap_end = __HeapBase;
+    uint8_t *previous = heap_end;
+
+    if ((increment > (__HeapLimit - heap_end)) || (increment < (__HeapBase - heap_end)))
+    {
+        errno = ENOMEM;
+        return (void *)-1;
+    }
+    heap_end += increment;
+    return previous;
+}
+{%- endblock %}

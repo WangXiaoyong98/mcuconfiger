@@ -48,9 +48,10 @@ extern "C"
 #define SPI_MASTER_DUMMY_DATA (0x00U) /*!< Master dummy data used for tx if there is not txData. */
 #define SPI_SLAVE_DUMMY_DATA (0x5AU)  /*!< Slave dummy data used for tx if there is not txData. */
 
-#define SPI_FIFO_SIZEn(x) \
-    ((x) == SPI1 ? (4) : \
-    ((x) == SPI2 ? (1) : (-1)))
+/* CSP fix: SPI3/SPI4 returned -1 (255 in the uint8_t handle field, so the driver
+   overran their 1 entry RX FIFO and transfers never completed). RM tables 19-1/19-2:
+   SPI1 has 4 entry FIFOs, SPI2..SPI4 1 entry. */
+#define SPI_FIFO_SIZEn(x) ((x) == SPI1 ? (4) : (1))
 #define SPI_COUNT (4)
 
 /*! @brief Status for the SPI driver.*/

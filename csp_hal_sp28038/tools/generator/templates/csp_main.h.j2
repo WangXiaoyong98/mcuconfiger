@@ -10,21 +10,16 @@
  # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
  # See the License for the specific language governing permissions and
  # limitations under the License.
- #
- # Copyright (C) 2022-2024 xqyjlj<xqyjlj@126.com>
- #
- # @author      xqyjlj
- # @file        main.h.j2
- #
- # Change Logs:
- # Date           Author       Notes
- # ------------   ----------   -----------------------------------------------
- # 2024-03-22     xqyjlj       initial version
- #
  #}
 {%- extends "csp-file-base.h.j2" %}
 
-{%- block includes %}
+{%- set modules = CSP.project|generated_modules %}
 
-#include "sp28038_flash.h"
-{% endblock includes %}
+{%- block includes %}
+#include <stdbool.h>
+#include <stdint.h>
+#include "driverlib.h"
+{%- for module in modules %}
+#include "csp_{{ module.file }}.h"
+{%- endfor %}
+{%- endblock includes %}

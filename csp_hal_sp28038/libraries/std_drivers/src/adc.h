@@ -492,7 +492,9 @@ ADC_setPrescaler(uint32_t base, ADC_ClkPrescale clkPrescale)
 //! \return None.
 //
 //*****************************************************************************
-static  void
+/* CSP fix: static inline (was "static void": an unused copy in every file
+   including driverlib.h triggers -Wunused-function). */
+static inline void
 ADC_setupSOC(uint32_t base, ADC_SOCNumber socNumber, ADC_Trigger trigger,
              ADC_Channel channel, uint32_t sampleWindow)
 {
@@ -1498,8 +1500,10 @@ ADC_readPPBResult(uint32_t resultBase, ADC_PPBNumber ppbNumber)
     //
     // Return the result of selected PPB.
     //
+    /* CSP fix: the PPBxRESULT registers are 32-bit words (RM table 14-8,
+       offsets 40h/44h/48h/4Ch); the C28x word step (* 2) addressed half words. */
     return((int32_t)HWREG(resultBase + (uint32_t)ADC_PPBxRESULT_OFFSET_BASE +
-           ((uint32_t)ppbNumber * 2UL)));
+           ((uint32_t)ppbNumber * 4UL)));
 }
 
 //*****************************************************************************
