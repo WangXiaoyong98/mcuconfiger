@@ -44,6 +44,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef } from 
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import {
+  checkGeneratedCode,
   closeWindow,
   createWindow,
   openDevTools,
@@ -196,6 +197,25 @@ function handSaveAsProjectCommand() {
   saveAsProjectDialog.value?.show()
 }
 
+/** after a generation: warn when the written code contains #error directives */
+async function warnGeneratorErrors() {
+  try {
+    const errors = await checkGeneratedCode(severManager.server, project)
+    if (errors.length) {
+      ElNotification({
+        title: t('label.warning'),
+        message: t('problems.generatedWithErrors', { count: errors.length }),
+        duration: 8000,
+        offset: 35,
+        type: 'warning',
+      })
+    }
+  }
+  catch (error) {
+    console.error(t('problems.checkFailed'), error)
+  }
+}
+
 async function handGenerateCommand() {
   fileProgressDialog.value?.show(t('label.generating'))
   fileProgressDialog.value?.reset()
@@ -210,7 +230,7 @@ async function handGenerateCommand() {
       (count: number, index: number, file: string) => {
         fileProgressDialog.value?.updateProgress(count, index, file)
       },
-    ).then(() => {
+    ).then(async () => {
       ElNotification({
         title: t('label.success'),
         message: t('message.generateSuccess'),
@@ -218,6 +238,7 @@ async function handGenerateCommand() {
         offset: 35,
         type: 'success',
       })
+      await warnGeneratorErrors()
     })
   }
   catch (error) {

@@ -37,7 +37,7 @@ export class Express {
     },
   })
 
-  private cache: Record<string, Expression> = {}
+  private cache = new Map<string, Expression>()
 
   constructor() {
     this.parser.functions.is_empty = Express.isEmpty
@@ -52,14 +52,7 @@ export class Express {
    */
   evaluateExpression<T>(expression: string, context: Record<string, any>, defaultValue: T | null = null): T | null {
     try {
-      let exp: Expression = this.cache[expression]
-      if (!exp) {
-        exp = this.parser.parse(expression)
-        this.cache[expression] = exp
-      }
-      exp = this.parser.parse(expression)
-      const value = exp.evaluate(context)
-      return value
+      return this.parse(expression).evaluate(context) as T
     }
     catch (error) {
       if (error instanceof TypeError
@@ -83,7 +76,7 @@ export class Express {
    */
   evaluateExtract(expression: string): string[] {
     try {
-      const exp = Parser.parse(expression)
+      const exp = this.parse(expression)
       const functions = Object.keys(this.parser.functions)
       let variables = exp.variables({ withMembers: true })
       variables = variables.filter(v => !functions.includes(v))
@@ -93,6 +86,16 @@ export class Express {
       console.error(`Expression: "(${expression})" evaluate extract:`, error)
       return []
     }
+  }
+
+  /** parsed expressions are cached: the same conditions are evaluated on every config change */
+  private parse(expression: string): Expression {
+    let exp = this.cache.get(expression)
+    if (!exp) {
+      exp = this.parser.parse(expression)
+      this.cache.set(expression, exp)
+    }
+    return exp
   }
 
   /**

@@ -28,13 +28,22 @@
  */
 
 import type { Buffer } from 'node:buffer'
+import type { ChildProcess } from 'node:child_process'
 import { spawn } from 'node:child_process'
+import * as fs from 'node:fs'
+import * as http from 'node:http'
+import * as path from 'node:path'
+import process from 'node:process'
+import { format } from 'node:util'
 import axios from 'axios'
 import { app } from 'electron'
-import * as path from 'node:path'
-import * as fs from 'node:fs'
 import { processArgs } from './args'
 import { getServerFolder } from './settings'
+
+/** informational server start-up log (stdout of the main process; console.log is reserved for debugging) */
+function info(...args: unknown[]): void {
+  process.stdout.write(`${format(...args)}\n`)
+}
 
 export function clientOnline(url: string) {
   if (!app.isPackaged) {
@@ -73,7 +82,8 @@ export function createServer(): Promise<string> {
     if (!app.isPackaged) {
       if (processArgs.backendUrl) {
         resolve(processArgs.backendUrl)
-      } else {
+      }
+      else {
         reject(new Error('Backend URL is not provided in development mode'))
       }
       return
@@ -84,93 +94,99 @@ export function createServer(): Promise<string> {
       const exePath = path.join(serverFolder, 'csp-server.exe')
       const pyPath = path.join(serverFolder, 'csp-server.py')
 
-      console.log('Server folder:', serverFolder)
-      console.log('Server folder exists:', fs.existsSync(serverFolder))
-      console.log('Checking for csp-server.exe:', fs.existsSync(exePath))
-      console.log('Checking for csp-server.py:', fs.existsSync(pyPath))
-      
+      info('Server folder:', serverFolder)
+      info('Server folder exists:', fs.existsSync(serverFolder))
+      info('Checking for csp-server.exe:', fs.existsSync(exePath))
+      info('Checking for csp-server.py:', fs.existsSync(pyPath))
+
       // List files in server folder for debugging
       try {
         const files = fs.readdirSync(serverFolder)
-        console.log('Files in server folder:', files.slice(0, 20)) // Limit to first 20 files
-      } catch (error) {
+        info('Files in server folder:', files.slice(0, 20)) // Limit to first 20 files
+      }
+      catch (error) {
         console.error('Failed to read server folder:', error)
       }
 
-      let process
+      let child: ChildProcess
       let commandUsed
-      let exeFullPath = exePath
+      const exeFullPath = exePath
 
       // Get user data directory for writable storage
       const userDataDir = app.getPath('userData')
       const serverUserDataDir = path.join(userDataDir, 'server')
       const logDir = path.join(serverUserDataDir, 'log')
-      
+
       // Create user data directories if they don't exist
       if (!fs.existsSync(serverUserDataDir)) {
         try {
           fs.mkdirSync(serverUserDataDir, { recursive: true })
-          console.log('Created server user data directory:', serverUserDataDir)
-        } catch (error) {
+          info('Created server user data directory:', serverUserDataDir)
+        }
+        catch (error) {
           console.error('Failed to create server user data directory:', error)
         }
       }
-      
+
       if (!fs.existsSync(logDir)) {
         try {
           fs.mkdirSync(logDir, { recursive: true })
-          console.log('Created log directory:', logDir)
-        } catch (error) {
+          info('Created log directory:', logDir)
+        }
+        catch (error) {
           console.error('Failed to create log directory:', error)
         }
       }
-      
+
       // Also create a log directory in the server folder as a fallback
       const serverLogDir = path.join(serverFolder, 'log')
       if (!fs.existsSync(serverLogDir)) {
         try {
           fs.mkdirSync(serverLogDir, { recursive: true })
-          console.log('Created fallback log directory:', serverLogDir)
-        } catch (error) {
+          info('Created fallback log directory:', serverLogDir)
+        }
+        catch (error) {
           console.error('Failed to create fallback log directory:', error)
         }
       }
-      
+
       if (fs.existsSync(exePath)) {
-        console.log('Using csp-server.exe at:', exePath)
+        info('Using csp-server.exe at:', exePath)
         commandUsed = 'csp-server.exe'
-        
+
         // Use serverFolder as cwd to ensure server can find its dependencies
         // But set TEMP environment variable to user data directory to avoid permission issues
-        process = spawn(exePath, ['serve', '-p', '55432'], {
+        child = spawn(exePath, ['serve', '-p', '55432'], {
           cwd: serverFolder,
-          env: { 
-            ...global.process.env, 
-            'PYTHONUNBUFFERED': '1',
-            'CSP_USER_DATA_DIR': serverUserDataDir,
-            'CSP_LOG_DIR': logDir,
-            'TEMP': logDir,
-            'TMP': logDir
-          }
+          env: {
+            ...process.env,
+            PYTHONUNBUFFERED: '1',
+            CSP_USER_DATA_DIR: serverUserDataDir,
+            CSP_LOG_DIR: logDir,
+            TEMP: logDir,
+            TMP: logDir,
+          },
         })
-      } else if (fs.existsSync(pyPath)) {
-        console.log('Using csp-server.py with python at:', pyPath)
+      }
+      else if (fs.existsSync(pyPath)) {
+        info('Using csp-server.py with python at:', pyPath)
         commandUsed = 'python csp-server.py'
-        
+
         // Use serverFolder as cwd to ensure server can find its dependencies
         // But set TEMP environment variable to user data directory to avoid permission issues
-        process = spawn('python', [pyPath, 'serve', '-p', '55432'], {
+        child = spawn('python', [pyPath, 'serve', '-p', '55432'], {
           cwd: serverFolder,
-          env: { 
-            ...global.process.env, 
-            'PYTHONUNBUFFERED': '1',
-            'CSP_USER_DATA_DIR': serverUserDataDir,
-            'CSP_LOG_DIR': logDir,
-            'TEMP': logDir,
-            'TMP': logDir
-          }
+          env: {
+            ...process.env,
+            PYTHONUNBUFFERED: '1',
+            CSP_USER_DATA_DIR: serverUserDataDir,
+            CSP_LOG_DIR: logDir,
+            TEMP: logDir,
+            TMP: logDir,
+          },
         })
-      } else {
+      }
+      else {
         const errorMsg = 'Neither csp-server.exe nor csp-server.py found'
         console.error(errorMsg)
         console.error('Server folder path:', serverFolder)
@@ -186,28 +202,28 @@ export function createServer(): Promise<string> {
           resolved = true
           const errorMsg = `Server startup timeout after 10s using ${commandUsed}. Please check if the server has sufficient permissions and resources.`
           console.error(errorMsg)
-          process.kill()
+          child.kill()
           reject(new Error(errorMsg))
         }
       }, 10000)
 
       const checkOutput = (data: Buffer) => {
         const text = data.toString()
-        console.log('Server output:', text)
-        
+        info('Server output:', text)
+
         // Check for error messages
         if (text.includes('error') || text.includes('Error') || text.includes('ERROR')) {
           console.error('Server error detected:', text)
           // Don't immediately reject, wait for timeout to handle it
         }
-        
+
         // Match both 127.0.1.x and 127.0.0.1 formats, with optional prefix
         const match = text.match(/(?:Serving on )?http:\/\/(127\.0\.(?:0|1)\.1):(\d+)/)
         if (match) {
           const url = match[0].replace('Serving on ', '')
           resolved = true
           clearTimeout(timeout)
-          console.log('Server started successfully at:', url)
+          info('Server started successfully at:', url)
           /* !< 延时 1s 等待服务端真正启动 */
           setTimeout(() => {
             clientOnline(url)
@@ -216,19 +232,19 @@ export function createServer(): Promise<string> {
         }
       }
 
-      process.stdout!.on('data', checkOutput)
-      process.stderr!.on('data', checkOutput)
-      
+      child.stdout!.on('data', checkOutput)
+      child.stderr!.on('data', checkOutput)
+
       // Also log the server's PID and environment variables for debugging
-      console.log('Server process PID:', process.pid)
-      console.log('Server environment variables:', {
-        'CSP_USER_DATA_DIR': serverUserDataDir,
-        'CSP_LOG_DIR': logDir,
-        'TEMP': logDir,
-        'TMP': logDir
+      info('Server process PID:', child.pid)
+      info('Server environment variables:', {
+        CSP_USER_DATA_DIR: serverUserDataDir,
+        CSP_LOG_DIR: logDir,
+        TEMP: logDir,
+        TMP: logDir,
       })
 
-      process.once('error', (err) => {
+      child.once('error', (err) => {
         if (!resolved) {
           resolved = true
           clearTimeout(timeout)
@@ -238,7 +254,7 @@ export function createServer(): Promise<string> {
         }
       })
 
-      process.once('exit', (code, signal) => {
+      child.once('exit', (code, signal) => {
         if (!resolved) {
           resolved = true
           clearTimeout(timeout)
@@ -251,14 +267,13 @@ export function createServer(): Promise<string> {
       // Try to ping the server after a short delay to check if it's running
       setTimeout(() => {
         if (!resolved) {
-          console.log('Trying to ping server to check if it\'s running...')
+          info('Trying to ping server to check if it\'s running...')
           try {
-            const http = require('http')
-            const req = http.get('http://127.0.0.1:55432', (res: any) => {
+            const req = http.get('http://127.0.0.1:55432', (res: http.IncomingMessage) => {
               if (res.statusCode === 200) {
                 resolved = true
                 clearTimeout(timeout)
-                console.log('Server is running successfully at http://127.0.0.1:55432')
+                info('Server is running successfully at http://127.0.0.1:55432')
                 setTimeout(() => {
                   clientOnline('http://127.0.0.1:55432')
                   resolve('http://127.0.0.1:55432')
@@ -272,7 +287,8 @@ export function createServer(): Promise<string> {
             req.setTimeout(2000, () => {
               req.destroy()
             })
-          } catch (error) {
+          }
+          catch (error) {
             console.error('Error pinging server:', error)
           }
         }

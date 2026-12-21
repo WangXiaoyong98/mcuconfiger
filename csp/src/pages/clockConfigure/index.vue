@@ -29,13 +29,18 @@
 
 <script setup lang="ts">
 import type { ClockViewInstance } from '~/components/instance'
-import { nextTick, shallowRef } from 'vue'
-import { useClockTreeManager } from '~/database'
+import { computed, nextTick, shallowRef } from 'vue'
+import { useClockTreeManager, useIpManager } from '~/database'
 import { useProjectManager } from '~/utils'
 
 const clockViewRef = shallowRef<ClockViewInstance>()
 const project = useProjectManager().get()
 const clock = project ? useClockTreeManager().get(project.vendor, project.targetChip) : null
+const clockIp = project && clock ? useIpManager().getPeripheral(project.vendor, clock.instance) : null
+
+/* the clock IP keeps its source settings in modes and/or configurations (SYSCTL: crystal, CLKOUT, flash wait states) */
+const settingContainers = computed(() => (['modes', 'configurations'] as const)
+  .filter(container => clockIp && Object.keys(clockIp.containers[container].refParameters.value).length > 0))
 
 function handZoomIn() {
   clockViewRef.value?.zoomIn()
@@ -60,9 +65,14 @@ async function handDownload() {
   <div class="main-div flex">
     <el-empty v-if="!clock" :description="$t('configuration.noClock')" />
     <template v-else>
-      <el-collapse class="clock-settings">
+      <el-collapse v-if="settingContainers.length" class="clock-settings">
         <el-collapse-item :title="$t('configuration.clockSources')" name="sources">
-          <IpConfigurator type="modes" :instance="clock.instance" />
+          <IpConfigurator
+            v-for="container in settingContainers"
+            :key="container"
+            :type="container"
+            :instance="clock.instance"
+          />
         </el-collapse-item>
       </el-collapse>
       <el-alert

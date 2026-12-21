@@ -37,15 +37,40 @@ export { processArgs as args } from '../utils'
 
 const VITE_DEV_SERVER_URL = process.env.VITE_DEV_SERVER_URL
 
+const OWN_LONG_OPTIONS = ['--backend-url', '--version', '--help']
+
+/**
+ * Arguments meant for csp: Electron/Chromium/Node switches (--inspect,
+ * --remote-debugging-port, --enable-logging, ...) are dropped, and so is the
+ * app entry when the app runs as `electron <entry>` (process.defaultApp).
+ */
+function ownArgs(args: string[], hasEntry: boolean): string[] {
+  const out: string[] = []
+  let entrySkipped = !hasEntry
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i]
+    if (arg.startsWith('--') && !OWN_LONG_OPTIONS.includes(arg.split('=')[0]))
+      continue
+    if (!arg.startsWith('-') && !entrySkipped) {
+      entrySkipped = true
+      continue
+    }
+    out.push(arg)
+    if ((arg === '-b' || arg === '--backend-url') && i + 1 < args.length)
+      out.push(args[++i])
+  }
+  return out
+}
+
 let electronArgs: string[] = []
 if (VITE_DEV_SERVER_URL) {
   const sepIndex = process.argv.indexOf('--')
   if (sepIndex !== -1) {
-    electronArgs = process.argv.slice(sepIndex + 1)
+    electronArgs = ownArgs(process.argv.slice(sepIndex + 1), false)
   }
 }
 else {
-  electronArgs = process.argv.slice(1)
+  electronArgs = ownArgs(process.argv.slice(1), Boolean(process.defaultApp))
 }
 
 const argv = ['node', 'csp', ...electronArgs]

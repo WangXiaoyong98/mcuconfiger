@@ -32,7 +32,7 @@ import type { Project, ProjectConfigsPinUnitType, ProjectManager } from './proje
 import type { Ip, IpManager, IpParameter, IpRefParameter, Summary, SummaryManager, SummaryPin } from '~/database'
 import { computed, inject, markRaw, shallowReactive, watchEffect } from 'vue'
 import { IpObject, isEnumParameter } from '~/database/ip'
-import { allocateSignals } from './pinmux'
+import { allocateSignals, isAnalogMode, sharesAnalogPad } from './pinmux'
 
 export class Pin {
   private _parameters: Record<string, ComputedRef<IpParameter>>
@@ -71,18 +71,6 @@ export class Pin {
     })
 
     this._project.configs.emitter.on('changed', this._onProjectConfigsChanged.bind(this))
-
-    watchEffect(() => {
-      if (!this.function.value)
-        return
-      const direction = this.parameters.gpio_direction_t?.value
-      const pad = this.parameters.gpio_pin_type_t?.value
-      if (direction && pad && isEnumParameter(pad)) {
-        const allowed = direction.value.value === 'output' ? ['push_pull', 'open_drain'] : ['pullup', 'pulldown']
-        if (!allowed.includes(pad.value.value) && allowed[0] in pad.values)
-          pad.value.value = allowed[0]
-      }
-    })
   }
 
   get name(): string {
@@ -107,19 +95,30 @@ export class Pin {
     },
   })
 
-  state = computed((): string => {
-    const key = this.mode.value || this.function.value
-    if (key && key.includes(':')) {
-      const parts = key.split(':')
-      // 对于 GPIO 功能，直接返回一个固定的预设名称
-      // 这样不管选择输入还是输出，都会显示所有配置选项
-      if (parts[0] === this._ip.instance) {
-        return this.parameters.gpio_direction_t?.value.value.value === 'output' ? 'Output' : 'Input'
-      }
-      return this.presets[parts[1]] ? parts[1] : 'Input'
+  /** preset (parameter set of the pin IP) that applies to the current function */
+  state = computed((): string => this.presetOf(this.function.value, this.mode.value))
+
+  /**
+   * Preset name for a pin function.
+   *
+   * `<pin ip>:<preset>` functions (GPIO:Input) or modes (GPIO:Peripheral,
+   * GPIO:Analog, set by the IP that requested the signal) name the preset
+   * directly; other peripheral signals use the 'Peripheral' preset when the
+   * database has one.
+   */
+  presetOf(func: string, mode: string = ''): string {
+    if (!func)
+      return 'unknown'
+    for (const key of [mode, func]) {
+      const [instance, name] = (key ?? '').split(':')
+      if (name && instance === this._ip.instance && this.presets[name])
+        return name
     }
-    return 'unknown'
-  })
+    if (this.presets.Peripheral)
+      return 'Peripheral'
+    const name = func.split(':')[1]
+    return name && this.presets[name] ? name : 'Input'
+  }
 
   get parameters(): Record<string, ComputedRef<IpParameter>> {
     return this._parameters
@@ -168,8 +167,7 @@ export class Pin {
     if (!this.functions.includes(func))
       return
     if (func !== this.function.value) {
-      const state = (mode || func).split(':')[1]
-      const presets = this.presets[state] ?? this.presets.Input
+      const presets = this.presets[this.presetOf(func, mode)]
       if (presets) {
         const models: Record<string, any> = {}
         for (const [key, refParameter] of Object.entries(presets.refParameters.value)) {
@@ -258,10 +256,15 @@ export class PinsManager {
 
   allocation = computed(() => {
     void this._project?.configs.revision.value
-    return allocateSignals([...this.requirements.value.keys()].map(signal => ({
+    const requirements = this.requirements.value
+    const current = this._project?.configs.get<Record<string, ProjectConfigsPinUnitType>>('pins', {}) ?? {}
+    // analog signals last: they may share a pad, digital ones may not
+    const analog = (signal: string) => Number(isAnalogMode(requirements.get(signal)))
+    const signals = [...requirements.keys()].sort((a, b) => analog(a) - analog(b))
+    return allocateSignals(signals.map(signal => ({
       signal,
       pins: this._summary?.findPinsBySignals([signal]) ?? [],
-    })), this._project?.configs.get('pins', {}) ?? {})
+    })), current, sharesAnalogPad(signal => requirements.get(signal), current))
   })
 
   init(project: Project, summary: Summary, ipManager: IpManager) {
@@ -302,7 +305,7 @@ export class PinsManager {
       duplicate?.unsetFunction()
     }
     if (func)
-      pin.setFunction(func)
+      pin.setFunction(func, this.requirements.value.get(func) ?? '')
     else
       pin.unsetFunction()
     return null

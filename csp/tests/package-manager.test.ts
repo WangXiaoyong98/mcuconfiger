@@ -89,6 +89,19 @@ it('retry actively reconnects a disconnected socket', async () => {
   assert.equal(await request, 7)
 })
 
+it('a request on a socket that is still connecting waits without connecting again', async () => {
+  const socket = new FakeSocket()
+  socket.connected = false
+  Object.defineProperty(socket, 'active', { value: true })
+  const request = socketRequest(socket.socket, { event: 'sio/package/list', decode: data => data[0] })
+  assert.equal(socket.connectionAttempts, 0)
+  assert.equal(socket.requests.length, 0)
+  socket.connected = true
+  socket.emit('connect')
+  socket.requests[0].acknowledge(null, new Uint8Array([3]))
+  assert.equal(await request, 3)
+})
+
 it('installation reloads again when an older refresh is still pending', async () => {
   let calls = 0
   let finishRefresh!: (data: PackageIndexType) => void

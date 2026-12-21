@@ -34,7 +34,7 @@ import JSZip from 'jszip'
 import { onMounted, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute } from 'vue-router'
-import { saveFileWithDialog, useProjectManager, useServerManager } from '~/utils'
+import { checkGeneratedCode, recordGeneratorOutput, saveFileWithDialog, useProjectManager, useServerManager } from '~/utils'
 
 const projectManager = useProjectManager()
 const severManager = useServerManager()
@@ -53,6 +53,7 @@ async function loadCode() {
   dialog.value?.show(t('label.dumping'))
   dialog.value?.reset()
 
+  const revision = project.configs.revision.value
   try {
     await severManager.server.coderDump(
       project.origin,
@@ -63,6 +64,7 @@ async function loadCode() {
       },
     ).then((response) => {
       coderDumpResponseRef.value = response
+      recordGeneratorOutput(response, revision)
       fileTreeModelRef.value = {}
       for (const [key, value] of Object.entries(response)) {
         if (value.diff) {
@@ -129,6 +131,25 @@ async function handleCodeFileTreeSave(files: string[], name: string) {
   }
 }
 
+/** after a generation: warn when the written code contains #error directives */
+async function warnGeneratorErrors() {
+  try {
+    const errors = await checkGeneratedCode(severManager.server, project)
+    if (errors.length) {
+      ElNotification({
+        title: t('label.warning'),
+        message: t('problems.generatedWithErrors', { count: errors.length }),
+        duration: 8000,
+        offset: 35,
+        type: 'warning',
+      })
+    }
+  }
+  catch (error) {
+    console.error(t('problems.checkFailed'), error)
+  }
+}
+
 async function handleCodeFileTreeGenerate(files: string[]) {
   dialog.value?.show(t('label.generating'))
   dialog.value?.reset()
@@ -143,7 +164,7 @@ async function handleCodeFileTreeGenerate(files: string[]) {
       (count: number, index: number, file: string) => {
         dialog.value?.updateProgress(count, index, file)
       },
-    ).then(() => {
+    ).then(async () => {
       ElNotification({
         title: t('label.success'),
         message: t('message.generateSuccess'),
@@ -151,6 +172,7 @@ async function handleCodeFileTreeGenerate(files: string[]) {
         offset: 35,
         type: 'success',
       })
+      await warnGeneratorErrors()
     })
   }
   catch (error) {

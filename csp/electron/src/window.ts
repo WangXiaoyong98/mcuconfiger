@@ -28,7 +28,7 @@
  */
 
 import type { IpcMainEvent } from 'electron'
-import type { BrowserWindowArgsType, SystemBrowserWindow } from '../types'
+import type { BrowserWindowArgsType } from '../types'
 import path from 'node:path'
 import { BrowserWindow, ipcMain } from 'electron'
 
@@ -108,24 +108,40 @@ export function createWindow(args: BrowserWindowArgsType) {
   }
 
   windowList.push(window)
-  window.on('close', () => {
-    windowList.slice(windowList.indexOf(window), 1)
-  })
 
-  ipcMain.on('app:mounted', (event: IpcMainEvent) => {
+  // one listener per window, for its own renderer only
+  const onMounted = (event: IpcMainEvent) => {
+    if (event.sender !== window.webContents) {
+      return
+    }
+    ipcMain.off('app:mounted', onMounted)
     if (splash) {
       splash.close()
       splash = null
     }
     setTimeout(() => {
-      const win = BrowserWindow.fromWebContents(event.sender) as SystemBrowserWindow
+      if (window.isDestroyed()) {
+        return
+      }
       if (runMode !== 'startup') {
-        win.maximize()
+        window.maximize()
       }
       else {
-        win.show()
+        window.show()
       }
     }, 500)
+  }
+  ipcMain.on('app:mounted', onMounted)
+
+  window.on('closed', () => {
+    ipcMain.off('app:mounted', onMounted)
+    const index = windowList.indexOf(window)
+    if (index !== -1) {
+      windowList.splice(index, 1)
+    }
+    if (splash && !splash.isDestroyed()) {
+      splash.close()
+    }
   })
 }
 

@@ -54,6 +54,7 @@ export interface IpType {
 export interface IpParameterType {
   display?: I18nType
   description: I18nType
+  group?: I18nType
   readonly?: boolean
   type: 'enum' | 'integer' | 'float' | 'boolean' | 'string'
   values?: {

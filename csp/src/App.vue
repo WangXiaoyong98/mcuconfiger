@@ -30,7 +30,7 @@
 <script lang="ts" setup>
 import type { ProcessRunModeType } from '@/electron/types'
 import type { TitleMenuBarInstance } from './components/instance'
-import { computed, onMounted, shallowRef } from 'vue'
+import { computed, onMounted, reactive, shallowRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useSystemStore } from '~/utils'
 
@@ -38,6 +38,12 @@ const i18n = useI18n()
 
 const systemRunMode = shallowRef<ProcessRunModeType>('startup')
 const menuBar = shallowRef<TitleMenuBarInstance>()
+const problemCount = reactive({ errors: 0, warnings: 0 })
+
+function handleProblemCount(errors: number, warnings: number) {
+  problemCount.errors = errors
+  problemCount.warnings = warnings
+}
 
 const locale = computed(() => (i18n.messages.value[i18n.locale.value] as import('element-plus/es/locale').Language))
 const showMenuTitle = computed(() => systemRunMode.value === 'main')
@@ -72,8 +78,13 @@ onMounted(() => {
             <el-tab-pane :label="$t('label.logs')">
               <LogViewer />
             </el-tab-pane>
-            <el-tab-pane :label="$t('label.problems')">
-              User
+            <el-tab-pane>
+              <template #label>
+                {{ $t('label.problems') }}
+                <span v-if="problemCount.errors" class="problem-count problem-count-error">{{ problemCount.errors }}</span>
+                <span v-if="problemCount.warnings" class="problem-count problem-count-warning">{{ problemCount.warnings }}</span>
+              </template>
+              <ProblemsView @count="handleProblemCount" />
             </el-tab-pane>
           </el-tabs>
         </el-splitter-panel>
@@ -119,6 +130,23 @@ onMounted(() => {
   min-width: 0;
   min-height: 0;
   overflow: hidden;
+}
+
+.problem-count {
+  margin-left: 6px;
+  padding: 0 6px;
+  border-radius: 8px;
+  font-size: 12px;
+  line-height: 16px;
+  color: #fff;
+}
+
+.problem-count-error {
+  background-color: var(--ep-color-danger);
+}
+
+.problem-count-warning {
+  background-color: var(--ep-color-warning);
 }
 </style>
 

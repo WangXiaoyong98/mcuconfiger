@@ -95,7 +95,10 @@ export function socketRequest<T>(socket: Socket | undefined, options: RequestOpt
     }
     else {
       socket.once('connect', send)
-      socket.connect()
+      // connect() on a socket that is still connecting sends a second CONNECT packet,
+      // which the server rejects ("Unable to connect"): only reconnect inactive sockets
+      if (!socket.active)
+        socket.connect()
     }
   })
 }

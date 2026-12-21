@@ -28,12 +28,17 @@
  */
 
 import type { ContributorType } from '@/electron/types'
+import fs from 'node:fs'
 import path from 'node:path'
 import { ipcMain } from 'electron'
 import { getResourceFolder, getYamlData } from '../utils'
 
 function getContributors(): ContributorType[] {
-  const data: ContributorType[] = getYamlData(path.join(getResourceFolder(), 'contributors', 'contributors'), 'contributors', [])
+  const file = path.join(getResourceFolder(), 'contributors', 'contributors')
+  /* tools/contributors.py writes this list at release time; builds without it simply show no contributors */
+  if (!fs.existsSync(file))
+    return []
+  const data: ContributorType[] = getYamlData(file, 'contributors', [])
   const contributors: ContributorType[] = []
   data.forEach((element) => {
     element.avatar = `local:///${path.join(getResourceFolder(), 'contributors', element.avatar)}`

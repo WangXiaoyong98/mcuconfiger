@@ -1,6 +1,7 @@
 /* eslint-disable no-template-curly-in-string -- These are database placeholders, not JavaScript interpolation. */
 import type { IpType, ProjectType, SummaryType } from '../electron/types'
 import type { ClockInput } from '../src/utils/clockCalculation'
+import type { PinAssignment } from '../src/utils/pinmux'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { it } from 'node:test'
@@ -10,7 +11,7 @@ import { ClockTree } from '../src/database/clockTree'
 import { Ip, IpManager, isEnumParameter } from '../src/database/ip'
 import { Summary } from '../src/database/summary'
 import { calculateClocks } from '../src/utils/clockCalculation'
-import { allocateSignals, pathsOverlap } from '../src/utils/pinmux'
+import { allocateSignals, pathsOverlap, sharesAnalogPad } from '../src/utils/pinmux'
 import { Pin, PinsManager } from '../src/utils/pins'
 import { Project, ProjectConfigs } from '../src/utils/project'
 
@@ -95,27 +96,72 @@ it('real chip clocks update and persist without mounting ClockView', async () =>
   await scope.run(async () => {
     const { project, summary, locale } = fixture()
     assert.ok(summary.moduleList.GPIO)
-    assert.ok(summary.moduleList.USART1)
-    const ip = new Ip('RCM', yaml('ip/peripherals/StarPower/sp28038_rcm.yml'), project, locale, summary)
+    assert.ok(summary.moduleList.SCI1)
+    const ip = new Ip('SYSCTL', yaml('ip/peripherals/StarPower/sp28038_sysctl.yml'), project, locale, summary)
     const tree = new ClockTree(yaml('clock/StarPower/SP28038.yml'), ip)
     await nextTick()
-    assert.equal(tree.calculation.value.outputs.rcm_hclk_t, 8000000)
-    assert.equal(tree.calculation.value.outputs.rcm_hsi_clk_div_pll_t, 4000000)
+    assert.equal(tree.calculation.value.outputs.core_clk, 8000000)
+    assert.equal(tree.calculation.value.outputs.bus_clk, 8000000)
     assert.deepEqual(tree.calculation.value.issues, [])
-    project.configs.set('RCM.rcm_ahb_clk_div_hclk_t', '/2')
+    project.configs.set('SYSCTL.busdiv', '/2')
     await nextTick()
-    assert.equal(tree.calculation.value.outputs.rcm_hclk_t, 4000000)
-    assert.equal(project.configs.get('RCM.rcm_hclk_t'), 4000000)
+    assert.equal(tree.calculation.value.outputs.bus_clk, 4000000)
+    assert.equal(project.configs.get('SYSCTL.bus_clk'), 4000000)
     const restored = fixture(JSON.parse(JSON.stringify(project.origin.configs)))
-    const restoredIp = new Ip('RCM', yaml('ip/peripherals/StarPower/sp28038_rcm.yml'), restored.project, restored.locale, restored.summary)
+    const restoredIp = new Ip('SYSCTL', yaml('ip/peripherals/StarPower/sp28038_sysctl.yml'), restored.project, restored.locale, restored.summary)
     const restoredTree = new ClockTree(yaml('clock/StarPower/SP28038.yml'), restoredIp)
     await nextTick()
-    assert.equal(restoredTree.calculation.value.outputs.rcm_hclk_t, 4000000)
+    assert.equal(restoredTree.calculation.value.outputs.bus_clk, 4000000)
   })
   scope.stop()
 })
 
-it('GPIO defaults, direction changes, labels, locks and alternate functions persist', async () => {
+it('PLL path: XTAL 16 MHz / 2 * 30 / 2 = 120 MHz core clock', async () => {
+  const scope = effectScope()
+  await scope.run(async () => {
+    const { project, summary, locale } = fixture({ SYSCTL: {
+      xosc_mode: 'crystal',
+      xtal_freq: 16000000,
+      clksrcsel: 'XTAL',
+      prediv: '/2',
+      pll_refdiv: '/1',
+      pll_imult: '*30',
+      pll_odiv: '/2',
+      pllclksel: 'PLLCLK',
+      busdiv: '/2',
+      ftfdiv: '/2',
+    } })
+    const ip = new Ip('SYSCTL', yaml('ip/peripherals/StarPower/sp28038_sysctl.yml'), project, locale, summary)
+    const tree = new ClockTree(yaml('clock/StarPower/SP28038.yml'), ip)
+    await nextTick()
+    assert.equal(tree.calculation.value.outputs.core_clk, 120000000)
+    assert.equal(tree.calculation.value.outputs.bus_clk, 60000000)
+    assert.deepEqual(tree.calculation.value.issues, [])
+    // RM 4.2.5 module clocks
+    const outputs = tree.calculation.value.outputs
+    assert.equal(outputs.adc_clk, 120000000)
+    assert.equal(outputs.mcan_clk, 16000000)
+    assert.equal(outputs.timer_clk, 60000000)
+    assert.equal(outputs.comm_clk, 60000000)
+    assert.equal(outputs.wwdt_clk, 1000)
+    assert.equal(outputs.lptim_clk, 1000)
+    assert.equal(outputs.porta_filter_clk, 60000000)
+    project.configs.set('SYSCTL.wwdt_clksrc', 'BUS')
+    project.configs.set('SYSCTL.lptim_clksrc', 'XOSC')
+    project.configs.set('SYSCTL.portb_filtclk', 'LPO')
+    await nextTick()
+    assert.equal(tree.calculation.value.outputs.wwdt_clk, 60000000)
+    assert.equal(tree.calculation.value.outputs.lptim_clk, 16000000)
+    assert.equal(tree.calculation.value.outputs.portb_filter_clk, 1000)
+    assert.equal(project.configs.get('SYSCTL.lptim_clk'), 16000000)
+    project.configs.set('SYSCTL.busdiv', '/1') // 120 MHz bus is above the 60 MHz limit
+    await nextTick()
+    assert.ok(tree.calculation.value.issues.some(issue => issue.reason === 'outOfRange'))
+  })
+  scope.stop()
+})
+
+it('GPIO presets follow the pin function; labels, locks and alternate functions persist', async () => {
   const scope = effectScope()
   await scope.run(async () => {
     const { project, summary, locale } = fixture()
@@ -123,24 +169,31 @@ it('GPIO defaults, direction changes, labels, locks and alternate functions pers
     const pin = new Pin('GPIO22', summary.pins.GPIO22, ip)
     const manager = new PinsManager()
     manager.pins.GPIO22 = pin
-    assert.equal(manager.assign('GPIO22', 'GPIO:22'), null)
+    assert.equal(manager.assign('GPIO22', 'GPIO:Input'), null)
     await nextTick()
-    assert.equal(project.configs.get('GPIO.GPIO22.gpio_pin_type_t'), 'pullup')
-    assert.equal(manager.assign('GPIO22', 'SCI3_TX:Y'), 'locked')
+    assert.equal(pin.state.value, 'Input')
+    assert.equal(project.configs.get('GPIO.GPIO22.pull'), 'none')
+    assert.ok('interrupt' in pin.refParameters.value)
+    assert.equal(manager.assign('GPIO22', 'SCI5:TX'), 'locked')
     pin.locked.value = false
-    assert.equal(manager.assign('GPIO22', 'SCI3_TX:Y'), null)
+    assert.equal(manager.assign('GPIO22', 'SCI5:TX'), null)
+    assert.equal(pin.state.value, 'Peripheral')
+    assert.equal(project.configs.get('GPIO.GPIO22.output_type'), 'push_pull')
+    assert.ok(!('level' in pin.refParameters.value))
     pin.label.value = 'TX'
-    project.configs.set('GPIO.GPIO22.gpio_direction_t', 'output')
-    await nextTick()
-    assert.equal(project.configs.get('GPIO.GPIO22.gpio_pin_type_t'), 'push_pull')
-    assert.ok(Object.keys(pin.refParameters.value).length > 0)
     const restored = fixture(JSON.parse(JSON.stringify(project.origin.configs)))
     const restoredPin = new Pin('GPIO22', restored.summary.pins.GPIO22, new Ip('GPIO', yaml('ip/peripherals/StarPower/sp28038_gpio.yml'), restored.project, restored.locale, restored.summary))
-    assert.equal(restoredPin.function.value, 'SCI3_TX:Y')
+    assert.equal(restoredPin.function.value, 'SCI5:TX')
     assert.equal(restoredPin.label.value, 'TX')
     assert.equal(restoredPin.locked.value, true)
+    assert.equal(restoredPin.state.value, 'Peripheral')
+    pin.locked.value = false
+    assert.equal(manager.assign('GPIO22', 'GPIO:Output'), null)
+    assert.equal(pin.state.value, 'Output')
+    assert.ok('level' in pin.refParameters.value)
     project.configs.set('pins', {})
     assert.equal(pin.function.value, '')
+    assert.equal(pin.state.value, 'unknown')
   })
   scope.stop()
 })
@@ -176,8 +229,8 @@ it('peripheral mode changes allocate pins and release only managed unlocked sign
   await scope.run(async () => {
     const { project, summary, locale } = fixture()
     const gpio = new Ip('GPIO', yaml('ip/peripherals/StarPower/sp28038_gpio.yml'), project, locale, summary)
-    const serial = new Ip('SCI3', { name: 'SCI', parameters: {
-      mode: { type: 'enum', default: 'off', values: { off: {}, on: { signals: { 'SCI3_TX:Y': { mode: 'GPIO:Output' } } } } },
+    const serial = new Ip('SCI5', { name: 'SCI', parameters: {
+      mode: { type: 'enum', default: 'off', values: { off: {}, on: { signals: { 'SCI5:TX': { mode: 'GPIO:Peripheral' } } } } },
     }, containers: { modes: { refParameters: { mode: {} } } } }, project, locale, summary)
     const manager = new PinsManager()
     for (const [name, pin] of Object.entries(summary.pins))
@@ -185,18 +238,20 @@ it('peripheral mode changes allocate pins and release only managed unlocked sign
     const ips = new IpManager()
     ips.getPeripherals = () => [gpio, serial]
     manager.init(project, summary, ips)
-    project.configs.set('SCI3.mode', 'on')
+    project.configs.set('SCI5.mode', 'on')
     await nextTick()
     assert.equal(manager.allocation.value.success, true)
-    const chosen = manager.allocation.value.assignments['SCI3_TX:Y']
-    assert.equal(manager.pins[chosen].function.value, 'SCI3_TX:Y')
-    assert.equal(project.configs.get(`GPIO.${chosen}.gpio_direction_t`), 'output')
-    project.configs.set('SCI3.mode', 'off')
+    const chosen = manager.allocation.value.assignments['SCI5:TX']
+    assert.equal(manager.pins[chosen].function.value, 'SCI5:TX')
+    assert.equal(manager.pins[chosen].mode.value, 'GPIO:Peripheral')
+    assert.equal(manager.pins[chosen].state.value, 'Peripheral')
+    assert.equal(project.configs.get(`GPIO.${chosen}.output_type`), 'push_pull')
+    project.configs.set('SCI5.mode', 'off')
     await nextTick()
     assert.equal(manager.pins[chosen].function.value, '')
     const mode = serial.parameters.mode.value
     assert.ok(isEnumParameter(mode))
-    for (const name of summary.findPinsBySignals(['SCI3_TX:Y'])) {
+    for (const name of summary.findPinsBySignals(['SCI5:TX'])) {
       manager.pins[name].setFunction(manager.pins[name].modes[0])
     }
     await nextTick()
@@ -205,24 +260,77 @@ it('peripheral mode changes allocate pins and release only managed unlocked sign
   scope.stop()
 })
 
+it('analog signals share a pad, digital ones do not', () => {
+  const requests = [{ signal: 'ADCB:IN2', pins: ['P1'] }, { signal: 'ADCC:IN2', pins: ['P1'] }]
+  const modes: Record<string, string> = { 'ADCB:IN2': 'GPIO:Analog', 'ADCC:IN2': 'GPIO:Analog', 'TX': 'GPIO:Peripheral' }
+  const share = (current: Record<string, PinAssignment>) => sharesAnalogPad(signal => modes[signal], current)
+  assert.equal(allocateSignals(requests, {}).success, false)
+  const result = allocateSignals(requests, {}, share({}))
+  assert.deepEqual(result.assignments, { 'ADCB:IN2': 'P1' })
+  assert.deepEqual(result.shared, { 'ADCC:IN2': 'P1' })
+  assert.equal(result.success, true)
+  // a digital owner is never shared, also when the pin still has a stale analog mode
+  const current = { P1: { function: 'X', mode: 'GPIO:Analog' } }
+  const mixed = allocateSignals([{ signal: 'TX', pins: ['P1'] }, requests[1]], current, share(current))
+  assert.deepEqual(mixed.conflicts, ['ADCC:IN2'])
+  // a locked analog function that nobody requests can host an analog signal
+  const locked = { P1: { function: 'CMP1:INP', mode: 'GPIO:Analog', locked: true } }
+  assert.deepEqual(allocateSignals([requests[1]], locked, share(locked)).shared, { 'ADCC:IN2': 'P1' })
+})
+
+it('two converters on one analog pad keep the rest of the pin allocation working', async () => {
+  const scope = effectScope()
+  await scope.run(async () => {
+    const { project, summary, locale } = fixture()
+    assert.deepEqual(summary.findPinsBySignals(['ADCB:IN2']), ['GPIO57'])
+    assert.deepEqual(summary.findPinsBySignals(['ADCC:IN2']), ['GPIO57'])
+    const gpio = new Ip('GPIO', yaml('ip/peripherals/StarPower/sp28038_gpio.yml'), project, locale, summary)
+    const channel = (name: string, signals: Record<string, { mode: string }>) => new Ip(name, { name, parameters: {
+      mode: { type: 'enum', default: 'off', values: { off: {}, on: { signals } } },
+    }, containers: { modes: { refParameters: { mode: {} } } } }, project, locale, summary)
+    const adcb = channel('ADCB', { 'ADCB:IN2': { mode: 'GPIO:Analog' } })
+    const adcc = channel('ADCC', { 'ADCC:IN2': { mode: 'GPIO:Analog' } })
+    const serial = channel('SCI5', { 'SCI5:TX': { mode: 'GPIO:Peripheral' } })
+    const manager = new PinsManager()
+    for (const [name, pin] of Object.entries(summary.pins))
+      manager.pins[name] = new Pin(name, pin, gpio)
+    const ips = new IpManager()
+    ips.getPeripherals = () => [gpio, adcb, adcc, serial]
+    manager.init(project, summary, ips)
+    for (const name of ['ADCB', 'ADCC', 'SCI5'])
+      project.configs.set(`${name}.mode`, 'on')
+    await nextTick()
+    const allocation = manager.allocation.value
+    assert.equal(allocation.success, true)
+    assert.equal(manager.pins.GPIO57.function.value, 'ADCB:IN2')
+    assert.equal(manager.pins.GPIO57.mode.value, 'GPIO:Analog')
+    assert.deepEqual(allocation.shared, { 'ADCC:IN2': 'GPIO57' })
+    assert.equal(manager.pins[allocation.assignments['SCI5:TX']].function.value, 'SCI5:TX')
+    const mode = adcc.parameters.mode.value
+    assert.ok(isEnumParameter(mode))
+    assert.equal(mode.values.on.valid.value.isEnabled, true)
+  })
+  scope.stop()
+})
+
 it('saving flushes derived clock values and keeps a stable IPC snapshot', async () => {
   const scope = effectScope()
   await scope.run(async () => {
     const { project, summary, locale } = fixture()
-    const ip = new Ip('RCM', yaml('ip/peripherals/StarPower/sp28038_rcm.yml'), project, locale, summary)
+    const ip = new Ip('SYSCTL', yaml('ip/peripherals/StarPower/sp28038_sysctl.yml'), project, locale, summary)
     const tree = new ClockTree(yaml('clock/StarPower/SP28038.yml'), ip)
     let saved: ProjectType | undefined
     Object.defineProperty(globalThis, 'window', { configurable: true, value: {
       electron: { invoke: async (_event: string, data: ProjectType) => { saved = data } },
     } })
-    project.configs.set('RCM.rcm_ahb_clk_div_hclk_t', '/4')
+    project.configs.set('SYSCTL.busdiv', '/4')
     await project.save()
-    assert.equal(tree.calculation.value.outputs.rcm_hclk_t, 2000000)
-    assert.equal(saved?.configs?.RCM.rcm_hclk_t, 2000000)
-    project.configs.set('RCM.rcm_ahb_clk_div_hclk_t', '/2')
+    assert.equal(tree.calculation.value.outputs.bus_clk, 2000000)
+    assert.equal(saved?.configs?.SYSCTL.bus_clk, 2000000)
+    project.configs.set('SYSCTL.busdiv', '/2')
     await nextTick()
-    assert.equal(saved?.configs?.RCM.rcm_hclk_t, 2000000)
-    assert.equal(project.configs.get('RCM.rcm_hclk_t'), 4000000)
+    assert.equal(saved?.configs?.SYSCTL.bus_clk, 2000000)
+    assert.equal(project.configs.get('SYSCTL.bus_clk'), 4000000)
   })
   scope.stop()
 })

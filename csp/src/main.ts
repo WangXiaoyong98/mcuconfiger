@@ -114,11 +114,11 @@ async function main() {
     const summaryManagerPlugin = createSummaryManagerPlugin()
     const ipManagerPlugin = createIpManagerPlugin()
     const repositoryManagerPlugin = createRepositoryManagerPlugin()
-    
+
     app.use(summaryManagerPlugin.plugin)
     app.use(ipManagerPlugin.plugin)
     app.use(repositoryManagerPlugin.plugin)
-    
+
     await loadAllRoutes()
     app.mount('#app')
     window.electron.send('app:mounted')

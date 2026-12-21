@@ -194,7 +194,7 @@ onMounted(() => {
                 </template>
                 <el-image
                   style="width: 64px; height: 64px"
-                  :src="`/images/packages/${chipSummary.package}.png`"
+                  :src="`./images/packages/${chipSummary.package}.png`"
                 />
               </el-tooltip>
             </el-descriptions-item>

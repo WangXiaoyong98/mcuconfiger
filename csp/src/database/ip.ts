@@ -46,7 +46,7 @@ import type { Project, ProjectConfigsPinUnitType } from '~/utils'
 import { computed, inject, markRaw, shallowRef, watch, watchEffect } from 'vue'
 import { I18n } from '~/i18n'
 import { Express } from '~/utils/express'
-import { allocateSignals, pathsOverlap } from '~/utils/pinmux'
+import { allocateSignals, pathsOverlap, sharesAnalogPad } from '~/utils/pinmux'
 
 // #region typedef
 
@@ -273,6 +273,7 @@ export type IpParameter =
 export class IpParameterBase {
   private _display: I18n
   private _description: I18n
+  private _group?: I18n
   private _enableDependencies: string[] = []
   protected _path
 
@@ -293,6 +294,7 @@ export class IpParameterBase {
 
     this._display = new I18n(this._origin.display ?? { en: '' })
     this._description = new I18n(this._origin.description ?? { en: '' })
+    this._group = this._origin.group ? new I18n(this._origin.group) : undefined
 
     this.enabled = shallowRef(this.buildEnable())
   }
@@ -304,6 +306,9 @@ export class IpParameterBase {
   display = computed((): string => this._display.get(this._parent.locale.value))
 
   description = computed((): string => this._description.get(this._parent.locale.value))
+
+  /** form section of the parameter ('' when the database gives none) */
+  group = computed((): string => this._group?.get(this._parent.locale.value) ?? '')
 
   get readonly(): boolean {
     return this._origin.readonly ?? false
@@ -440,7 +445,7 @@ export class IpParameterValueUnit {
       signal,
       pins: this._parent.summary.findPinsBySignals([signal]),
     }))
-    const result = allocateSignals(requests, pins)
+    const result = allocateSignals(requests, pins, sharesAnalogPad(signal => this.signals?.[signal]?.mode, pins))
     const conflicts = Object.fromEntries(result.conflicts.map(signal => [
       signal,
       this._parent.summary.findPinsBySignals([signal]).join(', ') || 'No pin mapping',

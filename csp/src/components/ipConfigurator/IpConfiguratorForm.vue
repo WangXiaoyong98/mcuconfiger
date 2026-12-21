@@ -93,6 +93,31 @@ const refParameters = computed((): Record<string, IpRefParameter> => {
   return rtn
 })
 
+interface SectionType {
+  group: string
+  refs: IpRefParameter[]
+}
+
+/** visible rows, collected by parameter group (first appearance order) */
+const sections = computed((): SectionType[] => {
+  const map = new Map<string, IpRefParameter[]>()
+  for (const ref of Object.values(refParameters.value)) {
+    const parameter = ref.parameter.value
+    if (!parameter.visible || !ref.condition.value)
+      continue
+    const group = parameter.group.value
+    if (!map.has(group))
+      map.set(group, [])
+    map.get(group)!.push(ref)
+  }
+  return [...map.entries()].map(([group, refs]) => ({ group, refs }))
+})
+
+function tooltipOf(ref: IpRefParameter): string {
+  const description = ref.parameter.value.description.value
+  return description && description !== ref.parameter.value.display.value ? description : ''
+}
+
 function setIp(instance: string) {
   const parts = instance.split('@')
   let name = ''
@@ -157,79 +182,45 @@ onBeforeUnmount(() => {
 <template>
   <el-scrollbar class="ip-configurator-form-scrollbar">
     <div class="ip-configurator-form">
-      <el-form v-if="Object.keys(refParameters).length > 0" label-position="left" label-width="auto">
-        <template v-for="refParameter in Object.values(refParameters)" :key="refParameter.name">
-          <el-form-item
-            v-if="refParameter.parameter.value.visible"
-            :label="refParameter.parameter.value.display.value"
-          >
+      <el-form v-if="sections.length > 0" label-position="left" label-width="auto">
+        <template v-for="section in sections" :key="section.group">
+          <el-divider v-if="section.group && sections.length > 1" content-position="left" class="ip-configurator-form-group">
+            {{ section.group }}
+          </el-divider>
+          <el-form-item v-for="refParameter in section.refs" :key="refParameter.name">
+            <template #label>
+              <el-tooltip
+                :disabled="!tooltipOf(refParameter)"
+                :content="tooltipOf(refParameter)"
+                placement="top-start"
+                :show-after="400"
+                popper-class="g-tooltip-with-newline"
+              >
+                <span>{{ refParameter.parameter.value.display.value }}</span>
+              </el-tooltip>
+            </template>
             <el-select
               v-if="isEnumParameter(refParameter.parameter.value)"
               v-model="refParameter.parameter.value.value.value"
               :placeholder="$t('label.pleaseSelect')"
               :disabled="refParameter.readonly.value"
             >
-              <!-- 处理GPIO引脚类型的特殊情况，根据方向动态显示选项 -->
-              <template v-if="refParameter.name === 'gpio_pin_type_t'">
-                <!-- 获取GPIO方向值 -->
-                <template v-if="Object.keys(refParameters).includes('gpio_direction_t')">
-                  <el-option
-                    v-for="[key, value] in Object.entries(refParameter.values.value)"
-                    :key="key"
-                    :value="key"
-                    :label="value.comment.value"
-                    :disabled="!value.enabled.value || !value.valid.value.isEnabled
-                      || (refParameters.gpio_direction_t.parameter.value.value.value === 'output' && !['push_pull', 'open_drain'].includes(key))
-                      || (refParameters.gpio_direction_t.parameter.value.value.value === 'input' && !['pullup', 'pulldown'].includes(key))"
-                  >
-                    <el-tooltip
-                      :disabled="value.valid.value.isEnabled"
-                      :content="value.valid.value.reason"
-                      placement="right"
-                      popper-class="g-tooltip-with-newline"
-                    >
-                      {{ value.comment.value }}
-                    </el-tooltip>
-                  </el-option>
-                </template>
-                <template v-else>
-                  <el-option
-                    v-for="[key, value] in Object.entries(refParameter.values.value)"
-                    :key="key"
-                    :value="key"
-                    :label="value.comment.value"
-                    :disabled="!value.enabled.value || !value.valid.value.isEnabled"
-                  >
-                    <el-tooltip
-                      :disabled="value.valid.value.isEnabled"
-                      :content="value.valid.value.reason"
-                      placement="right"
-                      popper-class="g-tooltip-with-newline"
-                    >
-                      {{ value.comment.value }}
-                    </el-tooltip>
-                  </el-option>
-                </template>
-              </template>
-              <!-- 其他枚举类型参数正常显示 -->
-              <template v-else>
-                <el-option
-                  v-for="[key, value] in Object.entries(refParameter.values.value)"
-                  :key="key"
-                  :value="key"
-                  :label="value.comment.value"
-                  :disabled="!value.enabled.value || !value.valid.value.isEnabled"
+              <el-option
+                v-for="[key, value] in Object.entries(refParameter.values.value)"
+                :key="key"
+                :value="key"
+                :label="value.comment.value"
+                :disabled="!value.enabled.value || !value.valid.value.isEnabled"
+              >
+                <el-tooltip
+                  :disabled="value.valid.value.isEnabled"
+                  :content="value.valid.value.reason"
+                  placement="right"
+                  popper-class="g-tooltip-with-newline"
                 >
-                  <el-tooltip
-                    :disabled="value.valid.value.isEnabled"
-                    :content="value.valid.value.reason"
-                    placement="right"
-                    popper-class="g-tooltip-with-newline"
-                  >
-                    {{ value.comment.value }}
-                  </el-tooltip>
-                </el-option>
-              </template>
+                  {{ value.comment.value }}
+                </el-tooltip>
+              </el-option>
             </el-select>
             <LazyInputNumber
               v-else-if="isNumberParameter(refParameter.parameter.value)"
@@ -281,6 +272,11 @@ onBeforeUnmount(() => {
 
 .form-text {
   line-height: 32px;
+}
+
+.ip-configurator-form-group {
+  margin: 20px 0 16px;
+  font-weight: 600;
 }
 
 ::v-deep(.ep-input-number) {

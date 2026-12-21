@@ -28,13 +28,13 @@
  */
 
 import type { ProcessArgsType } from './types'
+import { accessSync, constants, mkdirSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { app, BrowserWindow, dialog } from 'electron'
 import * as handlers from './ipc-handlers'
 import { createWindow } from './src/window'
 import { clientOffline, createServer, processArgs } from './utils'
-import { accessSync, constants, mkdirSync } from 'node:fs'
 import './src/cli'
 
 // 检查必要的权限
@@ -44,13 +44,12 @@ function checkPermissions() {
     const configDir = path.join(app.getPath('userData'), 'config')
     mkdirSync(configDir, { recursive: true })
     accessSync(configDir, constants.W_OK)
-    
+
     // 检查是否有写入临时文件的权限
     const tempDir = app.getPath('temp')
     accessSync(tempDir, constants.W_OK)
-    
-    console.log('Permission check passed')
-  } catch (error) {
+  }
+  catch (error) {
     console.error('Permission check failed:', error)
     dialog.showErrorBox('Permission Error', 'The application does not have sufficient permissions to run. Please run as administrator.')
     app.quit()
@@ -100,7 +99,8 @@ app.whenReady().then(async () => {
   try {
     processArgs.backendUrl = await createServer()
     createWindow(processArgs)
-  } catch (error) {
+  }
+  catch (error) {
     console.error('Failed to start backend server:', error)
     dialog.showErrorBox('Backend Server Error', `Failed to start backend server: ${error instanceof Error ? error.message : String(error)}\n\nPlease check if the server files are properly installed.`)
     app.quit()
