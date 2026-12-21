@@ -1,0 +1,547 @@
+{
+ "configs": {
+  "ADCA": {
+   "clock_mhz": 30,
+   "int1_enable": true,
+   "int1_source": "soc1",
+   "int4_dma": true,
+   "int4_enable": true,
+   "int4_source": "soc0",
+   "mode": "enable",
+   "ppb1_cbc": true,
+   "ppb1_enable": true,
+   "ppb1_epwm": "all",
+   "ppb1_interrupt": "hi_lo",
+   "ppb1_invert": true,
+   "ppb1_limit_hi": 1000,
+   "ppb1_limit_lo": -1000,
+   "ppb1_offcal": -3,
+   "ppb1_offref": 2048,
+   "ppb1_soc": "soc0",
+   "ppb4_enable": true,
+   "ppb4_interrupt": "zero",
+   "ppb4_soc": "soc1",
+   "soc0_channel": "IN6",
+   "soc0_sample_ns": 500,
+   "soc0_trigger": "epwm1_soca",
+   "soc1_channel": "IN2",
+   "soc1_enable": true,
+   "soc1_int_trigger": "adcint1",
+   "soc1_sample_ns": 200,
+   "soc1_trigger": "epwm1_soca"
+  },
+  "ADCB": {
+   "int3_enable": true,
+   "int3_source": "soc0",
+   "mode": "enable",
+   "soc0_channel": "IN7",
+   "soc0_trigger": "ptim1"
+  },
+  "ADCC": {
+   "burst_enable": true,
+   "burst_size": 2,
+   "burst_trigger": "ptim0",
+   "clock_mhz": 25,
+   "int2_continuous": true,
+   "int2_enable": true,
+   "int2_source": "soc15",
+   "int_delay_ns": 100,
+   "int_pulse": "end_of_acq",
+   "mode": "enable",
+   "priority": "12",
+   "soc12_channel": "IN14",
+   "soc12_enable": true,
+   "soc13_channel": "IN7",
+   "soc13_enable": true,
+   "soc14_channel": "IN15",
+   "soc14_enable": true,
+   "soc15_channel": "IN0",
+   "soc15_enable": true
+  },
+  "CMP1": {
+   "mode": "enable"
+  },
+  "CMP2": {
+   "mode": "enable"
+  },
+  "CRC": {
+   "mode": "enable",
+   "preset": "crc8_maxim"
+  },
+  "DCC1": {
+   "clock1": "PLL",
+   "error_interrupt": true,
+   "mode": "continuous"
+  },
+  "DCC2": {
+   "clock1": "IOSC8M",
+   "mode": "single",
+   "start": false
+  },
+  "DMA": {
+   "ch0_dst": "rx_buf",
+   "ch0_dst_buffer": true,
+   "ch0_enable": true,
+   "ch0_int_error": true,
+   "ch0_int_half": true,
+   "ch0_int_major": true,
+   "ch0_loop": "circular",
+   "ch0_major_count": 16,
+   "ch0_request": "sci1_sci4_rx",
+   "ch0_src": "&SCI1->SCIDATA",
+   "ch0_src_step": "fixed",
+   "ch0_start": true,
+   "ch1_dst": "0x20001000U",
+   "ch1_dst_size": "4",
+   "ch1_enable": true,
+   "ch1_minor_bytes": 64,
+   "ch1_preemptible": true,
+   "ch1_priority": 5,
+   "ch1_src": "tx_buf",
+   "ch1_src_buffer": true,
+   "ch1_src_size": "4",
+   "ch1_start": true,
+   "ch2_dst": "&SCI1->SCIDATA",
+   "ch2_dst_size": "2",
+   "ch2_dst_step": "fixed",
+   "ch2_enable": true,
+   "ch2_loop": "circular",
+   "ch2_major_count": 16,
+   "ch2_major_link": "ch3",
+   "ch2_minor_bytes": 2,
+   "ch2_minor_link": "ch3",
+   "ch2_periodic": true,
+   "ch2_request": "always",
+   "ch2_src": "table",
+   "ch2_src_buffer": true,
+   "ch2_src_modulo": 5,
+   "ch2_src_size": "2",
+   "ch3_bandwidth": "stall4",
+   "ch3_dst": "log_buf",
+   "ch3_dst_buffer": true,
+   "ch3_dst_size": "4",
+   "ch3_enable": true,
+   "ch3_major_count": 4,
+   "ch3_minor_bytes": 8,
+   "ch3_minor_offset": -8,
+   "ch3_minor_offset_apply": "src",
+   "ch3_request": "xint1",
+   "ch3_src": "0x20002000U",
+   "ch3_src_restore": false,
+   "ch3_src_size": "4",
+   "mode": "enable"
+  },
+  "ECAP1": {
+   "event1_reset": true,
+   "event2_reset": true,
+   "events": "2",
+   "input": "inputxbar7",
+   "int_cevt2": true,
+   "int_cevt4": true,
+   "int_ctrovf": true,
+   "mode": "capture",
+   "prescaler": "4"
+  },
+  "ECAP2": {
+   "apwm_duty": 25,
+   "apwm_frequency": 20000,
+   "apwm_polarity": "active_low",
+   "int_cevt1": true,
+   "int_ctr_prd": true,
+   "mode": "apwm",
+   "phase_load": true,
+   "phase_us": 10,
+   "sync_out": "prd"
+  },
+  "ECAP3": {
+   "capture_mode": "one_shot",
+   "input": "adcbevt2",
+   "mode": "capture",
+   "phase_load": true,
+   "phase_us": 1,
+   "start": false,
+   "sync_in": "ecap2"
+  },
+  "EPWM1": {
+   "db_falling_ns": 300,
+   "db_rising_ns": 500,
+   "dca_high": "tripin4",
+   "dcaevt2_cond": "h_high",
+   "deadband": "ahc",
+   "frequency": 20000,
+   "int_source": "zero",
+   "mode": "ab",
+   "soca_source": "period",
+   "sync_out": "zero",
+   "trip_dcaevt2": true,
+   "trip_zone": true,
+   "tz1": "ost",
+   "tz2": "cbc",
+   "tz_int_ost": true
+  },
+  "EPWM2": {
+   "cmpc_pct": 30,
+   "counter_mode": "up",
+   "duty_a": 25,
+   "duty_b": 75,
+   "frequency": 20000,
+   "mode": "ab",
+   "output_mode": "indep",
+   "phase_deg": 120,
+   "socb_source": "u_cmpc",
+   "sync_in": "epwm1"
+  },
+  "EPWM3": {
+   "chopper": true,
+   "chopper_freq_hz": 1000000,
+   "counter_mode": "down",
+   "dca_low": "tripin5",
+   "dcaevt1_cond": "l_low",
+   "duty_a": 100,
+   "frequency": 1000,
+   "mode": "a",
+   "soca_source": "dcxevt1"
+  },
+  "EPWM4": {
+   "counter_mode": "up",
+   "frequency": 10,
+   "int_prescale": 3,
+   "int_source": "period",
+   "mode": "timer"
+  },
+  "EQEP2": {
+   "count_mode": "direction",
+   "init_position": 100,
+   "int_pco": true,
+   "int_uto": true,
+   "max_position": 1000,
+   "mode": "internal",
+   "qepa_source": "cmp1",
+   "qepb_source": "pwmxbar3",
+   "resolution": "rising",
+   "start": false,
+   "swap": true
+  },
+  "EWM": {
+   "input_polarity": "high",
+   "interrupt": true,
+   "mode": "out",
+   "timeout_ms": 1000,
+   "window_ms": 100
+  },
+  "GPIO": {
+   "GPIO22": {
+    "interrupt": "falling",
+    "pull": "pullup"
+   },
+   "GPIO23": {
+    "level": "high",
+    "output_type": "open_drain"
+   },
+   "GPIO32": {
+    "pull": "pullup"
+   }
+  },
+  "I2C1": {
+   "mode": "master",
+   "speed": "fast"
+  },
+  "I2C2": {
+   "address2": 67,
+   "address2_enable": true,
+   "general_call": true,
+   "mode": "slave",
+   "own_address": 66,
+   "transfer": "interrupt"
+  },
+  "LPTIM": {
+   "glitch_filter": "f4",
+   "mode": "timer",
+   "polarity": "falling",
+   "pulse_count": 100
+  },
+  "MCAN1": {
+   "bitrate": 500000,
+   "bus_off_recovery": true,
+   "clkout": "div8",
+   "filter_mode": "std_dual",
+   "int_arbitration_lost": true,
+   "int_bus_error": true,
+   "int_error_passive": true,
+   "int_tx": true,
+   "int_wakeup": true,
+   "mode": "normal",
+   "std_id1": 291,
+   "std_id2": 1280,
+   "std_mask2": 1792,
+   "std_rtr2": "data",
+   "transfer": "interrupt",
+   "tx1_output": "inverted"
+  },
+  "NVIC": {
+   "ADCA_EVT_enable": true,
+   "ADCA_INT1_enable": true,
+   "ADCA_INT4_enable": true,
+   "ADCB_INT3_enable": true,
+   "ADCC_INT2_enable": true,
+   "DCC1_ERR_enable": true,
+   "DMA0_enable": true,
+   "DMA_Error_enable": true,
+   "ECAP1_enable": true,
+   "ECAP2_enable": true,
+   "EPWM1_TZ_enable": true,
+   "EPWM1_enable": true,
+   "EPWM4_enable": true,
+   "EQEP1_enable": true,
+   "EQEP2_enable": true,
+   "GPIOA_enable": true,
+   "I2C2_enable": true,
+   "MCAN1_enable": true,
+   "MCAN1_preempt": 2,
+   "PTIM_CH0_enable": true,
+   "SCI2_enable": true,
+   "SCI2_preempt": 3,
+   "SPI2_enable": true,
+   "SPI3_enable": true,
+   "TDTHT_enable": true,
+   "VDT1_enable": true,
+   "WWDT_EWM_enable": true,
+   "XINT1_enable": true,
+   "XINT5_enable": true
+  },
+  "PTIM": {
+   "ch0_interrupt": true,
+   "ch0_period_us": 1000,
+   "mode": "enable"
+  },
+  "PWR": {
+   "flash_fast_wakeup": true,
+   "lowpower": "enable",
+   "tdt_high_irq": "both",
+   "tdt_mode": "enable",
+   "tdt_self_test": "init",
+   "vdt1_edge": "both",
+   "vdt1_mode": "interrupt",
+   "vdt2_mode": "reset",
+   "vdt2_threshold": "2v8"
+  },
+  "SCI1": {
+   "baudrate": 115200,
+   "mode": "async",
+   "stdio": true
+  },
+  "SCI2": {
+   "baudrate": 9600,
+   "mode": "async",
+   "rx_ring_buffer": 64,
+   "transfer": "interrupt"
+  },
+  "SPI2": {
+   "cpha": "second",
+   "cpol": "high",
+   "mode": "slave",
+   "transfer": "interrupt"
+  },
+  "SYS": {
+   "timebase": "systick"
+  },
+  "SYSCTL": {
+   "busdiv": "/2",
+   "clksrcsel": "XTAL",
+   "ftfdiv": "/2",
+   "lptim_clksrc": "IOSC30K",
+   "pll_imult": "*30",
+   "pll_odiv": "/2",
+   "pll_refdiv": "/1",
+   "pllclksel": "PLLCLK",
+   "prediv": "/2",
+   "sysdiv": "/1",
+   "xosc_mode": "crystal",
+   "xtal_freq": 16000000
+  },
+  "WWDT": {
+   "mode": "interrupt",
+   "timeout_ms": 2000,
+   "window": true,
+   "window_ms": 500
+  },
+  "XBAR": {
+   "epwm_lock": true,
+   "input1_source": "GPIO25",
+   "input2_source": "low",
+   "input3_source": "GPIO9",
+   "input4_source": "GPIO22",
+   "input_lock": true,
+   "mode": "enable",
+   "output1_invert": true,
+   "output1_mode": "enable",
+   "output1_mux0": "cmp1_h",
+   "output1_mux1": "inputxbar1",
+   "output3_latch": true,
+   "output3_mode": "enable",
+   "output3_mux13": "adcsoca",
+   "output_lock": true,
+   "trip12_mode": "enable",
+   "trip12_mux31": "errorsts",
+   "trip4_invert": true,
+   "trip4_mode": "enable",
+   "trip4_mux1": "inputxbar1",
+   "trip4_mux17": "inputxbar7"
+  },
+  "XINT1": {
+   "gpio": "GPIO22",
+   "mode": "enable",
+   "polarity": "rising"
+  },
+  "XINT2": {
+   "enable_at_init": false,
+   "gpio": "GPIO23",
+   "mode": "enable",
+   "polarity": "both"
+  },
+  "pins": {
+   "ADCINA7": {
+    "function": "ADCC:IN15"
+   },
+   "ADCINB7": {
+    "function": "ADCB:IN7"
+   },
+   "GPIO0": {
+    "function": "EPWM1:A"
+   },
+   "GPIO1": {
+    "function": "EPWM1:B"
+   },
+   "GPIO11": {
+    "function": "SCI2:RX"
+   },
+   "GPIO12": {
+    "function": "SCI2:TX"
+   },
+   "GPIO13": {
+    "function": "SPI2:SIN"
+   },
+   "GPIO18": {
+    "function": "MCAN1:CLK"
+   },
+   "GPIO2": {
+    "function": "EPWM2:A"
+   },
+   "GPIO22": {
+    "function": "GPIO:Input"
+   },
+   "GPIO23": {
+    "function": "GPIO:Input"
+   },
+   "GPIO24": {
+    "function": "SPI2:SOUT"
+   },
+   "GPIO25": {
+    "function": "GPIO:Input"
+   },
+   "GPIO26": {
+    "function": "SPI2:CLK"
+   },
+   "GPIO27": {
+    "function": "SPI2:CS0"
+   },
+   "GPIO28": {
+    "function": "I2C2:SDA"
+   },
+   "GPIO29": {
+    "function": "I2C2:SCL"
+   },
+   "GPIO3": {
+    "function": "EPWM2:B"
+   },
+   "GPIO30": {
+    "function": "MCAN1:RX"
+   },
+   "GPIO31": {
+    "function": "MCAN1:TX0"
+   },
+   "GPIO32": {
+    "function": "I2C1:SDA"
+   },
+   "GPIO33": {
+    "function": "I2C1:SCL"
+   },
+   "GPIO34": {
+    "function": "MCAN1:TX1"
+   },
+   "GPIO35": {
+    "function": "OUTPUTXBAR:OUT3"
+   },
+   "GPIO39": {
+    "function": "EWM:OUT_B"
+   },
+   "GPIO4": {
+    "function": "EPWM3:A"
+   },
+   "GPIO42": {
+    "function": "OUTPUTXBAR:OUT1"
+   },
+   "GPIO46": {
+    "function": "ADCA:IN6"
+   },
+   "GPIO48": {
+    "function": "CMP2:INP"
+   },
+   "GPIO50": {
+    "function": "ADCA:IN2"
+   },
+   "GPIO55": {
+    "function": "CMP2:INN"
+   },
+   "GPIO57": {
+    "function": "CMP1:INN"
+   },
+   "GPIO59": {
+    "function": "ADCC:IN0"
+   },
+   "GPIO7": {
+    "function": "SCI1:RX"
+   },
+   "GPIO9": {
+    "function": "SCI1:TX"
+   }
+  }
+ },
+ "modules": [
+  "SYSCTL",
+  "SYS",
+  "GPIO",
+  "NVIC",
+  "XINT1",
+  "XINT2",
+  "XBAR",
+  "SCI1",
+  "SCI2",
+  "SPI2",
+  "I2C1",
+  "I2C2",
+  "MCAN1",
+  "EPWM1",
+  "EPWM2",
+  "EPWM3",
+  "EPWM4",
+  "ECAP1",
+  "ECAP2",
+  "ECAP3",
+  "EQEP2",
+  "ADCA",
+  "ADCB",
+  "ADCC",
+  "PTIM",
+  "LPTIM",
+  "WWDT",
+  "EWM",
+  "CRC",
+  "DCC1",
+  "DCC2",
+  "PWR",
+  "DMA",
+  "CMP1",
+  "CMP2"
+ ]
+}

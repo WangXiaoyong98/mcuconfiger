@@ -25,19 +25,58 @@
 #
 
 import os
+import re
 
 import jsonschema
 from loguru import logger
 from packages.package import Package
 from public.csp.project import Project
 from ruamel.yaml import YAML
+from ruamel.yaml.nodes import ScalarNode
+from ruamel.yaml.resolver import VersionedResolver
 
 from .sys import SysUtils
+
+# YAML 1.2 core schema numbers, as understood by the `yaml` npm package that writes .csp files
+_CORE_NUMBER = re.compile(
+    r"^(?:[-+]?[0-9]+|0o[0-7]+|0x[0-9a-fA-F]+"
+    r"|[-+]?(?:\.[0-9]+|[0-9]+(?:\.[0-9]*)?)(?:[eE][-+]?[0-9]+)?"
+    r"|[-+]?\.(?:inf|Inf|INF)|\.(?:nan|NaN|NAN))$"
+)
+_NUMBER_TAGS = ("tag:yaml.org,2002:int", "tag:yaml.org,2002:float")
+
+
+class _CoreSchemaResolver(VersionedResolver):
+    """Resolve plain scalars like the application that wrote the project file.
+
+    The app saves projects with the `yaml` npm package (YAML 1.2 core schema), which leaves
+    values such as the NVIC priority group ``4_0`` or ``0b01`` unquoted because they are
+    strings there. ruamel.yaml also accepts ``_`` digit separators and ``0b`` binaries and
+    would load them as the numbers 40 and 1.
+    """
+
+    def resolve(self, kind, value, implicit):
+        tag = super().resolve(kind, value, implicit)
+        if (
+            kind is ScalarNode
+            and implicit[0]
+            and str(tag) in _NUMBER_TAGS
+            and not _CORE_NUMBER.match(value)
+        ):
+            return self.DEFAULT_SCALAR_TAG
+        return tag
 
 
 class ProjectUtils:
     def __init__(self):
         pass
+
+    @staticmethod
+    def yaml() -> YAML:
+        """YAML loader for project (.csp) files, see _CoreSchemaResolver."""
+        yaml = YAML()
+        yaml.Resolver = _CoreSchemaResolver
+        return yaml
 
     @staticmethod
     @logger.catch(default=False)
@@ -57,8 +96,7 @@ class ProjectUtils:
     def load_project_from_file(file: str) -> Project:
         if os.path.isfile(file):
             with open(file, "r", encoding="utf-8") as f:
-                yaml = YAML()
-                project = yaml.load(f.read())
+                project = ProjectUtils.yaml().load(f.read())
                 return ProjectUtils.load_project(project, file)
         else:
             logger.error(f"{file} is not file!")

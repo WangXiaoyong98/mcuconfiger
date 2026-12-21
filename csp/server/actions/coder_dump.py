@@ -25,6 +25,7 @@
 #
 
 import difflib
+import re
 from pathlib import Path
 
 import proto.sio_coder_dump_pb2 as sio_coder_dump_pb2
@@ -33,6 +34,20 @@ from flask_socketio import SocketIO, emit
 from public.csp.project import Project
 from utils.io import IoUtils
 from utils.summary import SummaryUtils
+
+# header line with the generation time ("@time:  2025-01-01 12:00:00") in any comment style
+_TIME_LINE = re.compile(r"^\W*@time:")
+
+
+def keep_header_time(old_lines: list[str], new_lines: list[str]) -> list[str]:
+    """The generation time in the file header is no change: reuse the one of the file on disk."""
+    old_time = next((line for line in old_lines if _TIME_LINE.match(line)), None)
+    if old_time is None:
+        return new_lines
+    for index, line in enumerate(new_lines):
+        if _TIME_LINE.match(line):
+            return new_lines[:index] + [old_time] + new_lines[index + 1 :]
+    return new_lines
 
 
 class __Slot:
@@ -88,7 +103,7 @@ def action_coder_dump(
             text: str = data["content"]
             dif = difflib.unified_diff(
                 lines,
-                text.splitlines(keepends=True),
+                keep_header_time(lines, text.splitlines(keepends=True)),
                 fromfile=file,
                 tofile=file,
                 lineterm="",

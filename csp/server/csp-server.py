@@ -55,6 +55,7 @@ from flask import Flask, abort, jsonify, request
 from flask_socketio import SocketIO
 from google.protobuf.json_format import MessageToDict
 from loguru import logger
+from packages.bundled import install_bundled_packages
 from utils.ip import IpUtils
 from utils.net import NetUtils
 from utils.project import ProjectUtils
@@ -766,6 +767,12 @@ def cli_serve(port: int, debug: bool):
     logger.trace(f"Calling cli/serve with {arg!r}")
 
     port = NetUtils.find_local_available_port(port)
+
+    try:
+        for package in install_bundled_packages():
+            logger.info(f"installed bundled package {package}")
+    except Exception as e:  # a broken bundle must not keep the server from starting
+        logger.error(f"failed to install bundled packages: {e}")
 
     logger.info(f"Serving on http://127.0.0.1:{port}")
     socketio.run(app, host="0.0.0.0", port=port, debug=debug, use_reloader=False)

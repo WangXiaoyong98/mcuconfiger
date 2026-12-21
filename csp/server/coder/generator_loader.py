@@ -22,8 +22,10 @@
 # Date           Author       Notes
 # ------------   ----------   -----------------------------------------------
 # 2025-07-07     xqyjlj       initial version
+# 2026-12-18     csplink      load filters as plain modules, reload on any change
 #
 
+import importlib
 import importlib.util
 import sys
 from pathlib import Path
@@ -35,6 +37,20 @@ from utils.io import IO_UTILS
 
 
 class GeneratorLoader:
+    """Import a HAL generator package (tools/generator) under a unique name.
+
+    Layout::
+
+        <name>            -> tools/generator/generator.py (package, __path__ = tools/generator)
+        <name>.filters    -> tools/generator/filters      (namespace package)
+        <name>.filters.x  -> tools/generator/filters/x.py (plain modules)
+        <name>.<other>    -> any other sub package (e.g. chipdata)
+
+    Filter modules are plain modules, so ``from .common import ...`` and
+    ``from ..chipdata import ...`` resolve normally and every module exists
+    once (one ConfigError class, one registry). When any .py file of the
+    generator changes, the whole package is dropped and imported again.
+    """
 
     def __init__(self, name: str, folder: Path):
         self._package_name = name
@@ -44,9 +60,24 @@ class GeneratorLoader:
         self._file_sha1_cache: Dict[str, str] = {}
 
     def load(self) -> Optional[ModuleType]:
+        if self._sources_changed():
+            self._purge()
         self._create_packages()
         self._load_filters()
         return self._load_generator()
+
+    def _sources_changed(self) -> bool:
+        changed = False
+        for file in sorted(self._folder.rglob("*.py")):
+            if self._is_file_changed(file):
+                changed = True
+        return changed
+
+    def _purge(self) -> None:
+        prefix = self._package_name + "."
+        for name in list(sys.modules):
+            if name == self._package_name or name.startswith(prefix):
+                del sys.modules[name]
 
     def _create_packages(self) -> None:
         if self._package_name not in sys.modules:
@@ -62,17 +93,12 @@ class GeneratorLoader:
     def _load_filters(self) -> None:
         if not self._filters_folder.exists():
             return
-        for file in self._filters_folder.glob("*.py"):
-            stem = file.stem
-            full_name = f"{self._filters_package_name}.{stem}"
+        for file in sorted(self._filters_folder.glob("*.py")):
+            full_name = f"{self._filters_package_name}.{file.stem}"
+            if full_name in sys.modules:
+                continue  # already imported (possibly by another filter)
             try:
-                if full_name in sys.modules and not self._is_file_changed(file):
-                    continue
-
-                if full_name in sys.modules:
-                    del sys.modules[full_name]
-
-                self._load_module(full_name, file, [str(self._filters_folder)])
+                importlib.import_module(full_name)
             except Exception as e:
                 logger.warning(f"Failed to load filter {file}: {e}")
 
@@ -81,21 +107,19 @@ class GeneratorLoader:
         if not gen_file.exists():
             return None
 
+        module = sys.modules.get(self._package_name)
+        if module is not None and hasattr(module, "files_table"):
+            return module
+
         try:
-            if self._package_name in sys.modules and not self._is_file_changed(
-                gen_file
-            ):
-                return sys.modules[self._package_name]
-
-            if self._package_name in sys.modules:
-                del sys.modules[self._package_name]
-
             return self._load_module(self._package_name, gen_file, [str(self._folder)])
         except Exception as e:
             logger.error(f"Failed to load generator: {e}")
             return None
 
-    def _load_module(self, name: str, file: Path, search_paths: list) -> ModuleType:
+    def _load_module(
+        self, name: str, file: Path, search_paths: list | None
+    ) -> ModuleType:
         spec = importlib.util.spec_from_file_location(
             name, file, submodule_search_locations=search_paths
         )
@@ -104,7 +128,11 @@ class GeneratorLoader:
 
         module = importlib.util.module_from_spec(spec)
         sys.modules[name] = module
-        spec.loader.exec_module(module)
+        try:
+            spec.loader.exec_module(module)
+        except Exception:
+            del sys.modules[name]
+            raise
         return module
 
     def _is_file_changed(self, file_path: Path) -> bool:

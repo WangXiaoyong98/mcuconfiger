@@ -51,7 +51,11 @@
 # ------------------------------------------------------------------------------
 #
 # cmake-format: on
-cmake_minimum_required(VERSION {{ strip_version_prefix(CSP.project.gen.builderVersion) }})
+{#- <min>...<max>: the policies of CMake 3.31 (CMake < 3.12 ignores ...<max>); a plain old <min>
+    makes CMake >= 3.31 warn that compatibility with it will be removed #}
+{%- set cmake_min = strip_version_prefix(CSP.project.gen.builderVersion) %}
+{%- set cmake_min_parts = (cmake_min ~ ".0").split(".")[:2] | map("int") | list %}
+cmake_minimum_required(VERSION {{ cmake_min }}{{ "...3.31" if cmake_min_parts < [3, 31] else "" }})
 
 
 # --< user code begin header, do not change this comment!

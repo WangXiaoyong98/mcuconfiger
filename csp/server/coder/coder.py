@@ -357,7 +357,10 @@ class Coder:
         for file in files:
             stem = file.stem
             full_name = f"{self._filters_package_name}.{stem}"
-            module = sys.modules[full_name]
+            module = sys.modules.get(full_name)
+            if module is None:
+                logger.error(f"filter module {full_name!r} failed to load, its filters are unavailable.")
+                continue
             functions = [
                 name for name in dir(module) if callable(getattr(module, name))
             ]
@@ -456,7 +459,7 @@ class Coder:
         scatter_node = tree.find("Targets/Target/TargetOption/TargetArmAds/LDads/ScatterFile")
         if scatter_node is not None:
             # Update scatter file path to point to the correct location
-            scatter_node.text = "hal/libraries/cmsis/device/arm/SP28038_flash.scf"
+            scatter_node.text = mdk_cfg.get("scatter") or scatter_node.text
 
         # files
         pre_files_group = {}
@@ -472,8 +475,17 @@ class Coder:
                 file_path = file_node.find("FilePath").text.replace("\\", "/")  # type: ignore
                 files.add(file_path)
             pre_files_group[group_name] = files
+        # Keep files the user added in uVision, but drop generator managed files
+        # (core/src/csp_*, hal/*, startup_*) that are no longer generated.
+        generated = set()
+        for files in mdk_cfg["files"].values():
+            generated.update(files)
+        managed_prefixes = tuple(mdk_cfg.get("managed_prefixes", ()))
         files_group = {}
-        files_group.update(pre_files_group)
+        for group_name, files in pre_files_group.items():
+            kept = {f for f in files if f in generated or not (managed_prefixes and f.startswith(managed_prefixes))}
+            if kept or group_name in mdk_cfg["files"]:
+                files_group[group_name] = kept
         for group_name, files in mdk_cfg["files"].items():
             s = set()
             s.update(files)
