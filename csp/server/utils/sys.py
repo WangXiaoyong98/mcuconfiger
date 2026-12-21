@@ -55,7 +55,7 @@ class SysUtils:
         @return     The version of this software.
         @note       It is a static method.
         """
-        return "0.1.2"
+        return "0.2.0"
 
     @staticmethod
     def is_dev() -> bool:

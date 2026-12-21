@@ -1,6 +1,6 @@
 # Changelog ([中文](#中文))
 
-## Unreleased
+## v0.2.0
 
 - ✨ feat: Complete SP28038 support: clock tree with module clock muxes, pinmux/GPIO presets, NVIC and all peripherals of the chip
 - ✨ feat: IP database generated from Python specs (`tools/database/build.py`), parameter groups and descriptions in the form
@@ -36,7 +36,7 @@
 
 # 更新日志
 
-## 未发布
+## v0.2.0
 
 - ✨ feat: 完成 SP28038 支持：带模块时钟选择的时钟树、Pinmux/GPIO 预设、NVIC 及芯片全部外设
 - ✨ feat: IP 数据库改由 Python 描述文件生成（`tools/database/build.py`），参数表支持分组和说明提示
