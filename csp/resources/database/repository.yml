@@ -4,32 +4,32 @@ chips:
       SP28038:
         SP28038:
           SP28038:
-            core: Arm Cortex-M4
+            core: Arm Cortex-M4F
             current:
               lowest: 1.9
               run: 421.0
             flash: 256
-            frequency: 160
-            io: 100
+            frequency: 150
+            io: 60
             package: LQFP80
             peripherals:
-              ADC 12-bit: 16
-              MCAN: 1
-              I2C: 2
-              RTC: 1
-              SDIO: 1
-              SPI: 3
-              Timer 16-bit: 8
-              SCI: 6
-              CRC: 1
-              DMA: 16
-              Crossbar: 1
+              ADC 12-bit: 3
               CMP: 2
+              CRC: 1
+              Crossbar: 1
+              DCC: 2
+              DMA: 16
+              eCAP: 3
+              ePWM: 7
               eQEP: 2
-              ePWM: 3
-              eCAP: 2
-              WWDT: 1
               EWM: 1
+              I2C: 2
+              LPTIM: 1
+              MCAN: 2
+              PTIM: 4
+              SCI: 6
+              SPI: 4
+              WWDT: 1
             ram: 32
             temperature:
               max: 105.0
@@ -43,7 +43,7 @@ packages:
       version:
         v1.0.0:
           urls:
-            - https://e.gitee.com/the-shanghai-trail/repos/the-shanghai-trail/sp2401mpw100/sources/csp_hal_sp28038-v1.0.0.csppack 
+            - https://e.gitee.com/the-shanghai-trail/repos/the-shanghai-trail/sp2401mpw100/sources/csp_hal_sp28038-v1.0.0.csppack
           note:
             en: first version
             zh-cn: 第一次发版
@@ -54,16 +54,16 @@ packages:
           blog: https://xqyjlj.github.io/
           github: https://github.com/xqyjlj
       license: Apache-2.0
-      vendor: Geehy
+      vendor: StarPower
       vendorUrl:
-        en: https://geehy.com
-        zh-cn: https://geehy.com
+        en: https://www.powersemi.cc/EN/
+        zh-cn: https://www.powersemi.cc/
       description:
-        en: APM32F1 chip support package for CSP software
-        zh-cn: 适用于 CSP 软件的 apm32f1 芯片支持包
+        en: SP28038 chip support package for CSP software
+        zh-cn: 适用于 CSP 软件的 SP28038 芯片支持包
       url:
-        en: https://geehy.com
-        zh-cn: https://geehy.com
+        en: https://www.powersemi.cc/EN/
+        zh-cn: https://www.powersemi.cc/
       support: xqyjlj@126.com
   toolchains:
     gcc_arm_none_eabi:
